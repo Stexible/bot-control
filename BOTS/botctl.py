@@ -745,6 +745,7 @@ def show_logs(stdscr, unit):
 # ---------------------------------------------------------------------------
 
 def show_details(stdscr, unit):
+    """Карточка свойств systemd-unit с прокруткой."""
     properties = (
         "Description", "ActiveState", "SubState", "UnitFileState",
         "FragmentPath", "User", "Group", "WorkingDirectory",
@@ -778,40 +779,59 @@ def show_details(stdscr, unit):
         ("ExecMainCode", "Код завершения"),
         ("ExecMainStatus", "Статус завершения"),
     )
-    lines = [f"Сведения о {unit}", ""]
+
+    entries = []
     if result.returncode != 0:
-        lines.append("Не удалось получить свойства systemd:")
-        lines.append(result.stderr.strip())
+        entries.append(("Ошибка systemd", result.stderr.strip() or "Не удалось получить свойства"))
     else:
         for key, label in labels:
             value = values.get(key, "") or "—"
             if key == "MemoryCurrent" and value.isdigit():
                 value = f"{int(value) / (1024 * 1024):.1f} MiB"
-            lines.append(f"{label}: {value}")
-    lines.extend(["", "↑/↓ прокрутка  PgUp/PgDn страница  Q/Esc назад"])
+            entries.append((label, value))
 
     max_y, max_x = stdscr.getmaxyx()
-    pad = curses.newpad(max(len(lines) + 1, max_y), max_x)
-    for i, line in enumerate(lines):
-        try:
-            pad.addstr(i, 0, line[:max_x - 1])
-        except curses.error:
-            pass
+    height = max(8, max_y - 4)
+    width = max(40, max_x - 8)
+    win = centered_win(stdscr, height, width, f" СВОЙСТВА СЛУЖБЫ · {unit} ")
     top = 0
+    visible = height - 5
     while True:
-        stdscr.erase()
-        pad.refresh(top, 0, 0, 0, max_y - 2, max_x - 1)
-        ch = stdscr.getch()
+        win.erase()
+        win.box()
+        win.addstr(0, 2, f" СВОЙСТВА · {unit} ", curses.A_BOLD)
+        win.hline(2, 1, curses.ACS_HLINE, width - 2)
+        for row in range(visible):
+            i = top + row
+            y = 3 + row
+            if i >= len(entries):
+                break
+            label, value = entries[i]
+            label_w = min(22, max(14, width // 4))
+            win.addstr(y, 2, label[:label_w].ljust(label_w), curses.A_DIM)
+            color = curses.A_BOLD
+            if label == "Состояние":
+                state = value.casefold()
+                color = curses.color_pair(
+                    COLOR_ACTIVE if state == "active" else
+                    COLOR_FAILED if state == "failed" else COLOR_INACTIVE
+                ) | curses.A_BOLD
+            win.addstr(y, 3 + label_w, str(value)[:width - label_w - 6], color)
+        win.hline(height - 3, 1, curses.ACS_HLINE, width - 2)
+        footer = f"{top + 1 if entries else 0}–{min(top + visible, len(entries))} / {len(entries)}   ↑/↓ прокрутка   PgUp/PgDn страница   Q/Esc назад"
+        win.addstr(height - 2, 2, footer[:width - 4], curses.A_DIM)
+        win.refresh()
+        ch = win.getch()
         if ch in (ord("q"), ord("Q"), 27):
             return
-        if ch == curses.KEY_UP:
+        elif ch == curses.KEY_UP:
             top = max(0, top - 1)
         elif ch == curses.KEY_DOWN:
-            top = min(max(0, len(lines) - (max_y - 2)), top + 1)
+            top = min(max(0, len(entries) - visible), top + 1)
         elif ch == curses.KEY_NPAGE:
-            top = min(max(0, len(lines) - (max_y - 2)), top + (max_y - 2))
+            top = min(max(0, len(entries) - visible), top + visible)
         elif ch == curses.KEY_PPAGE:
-            top = max(0, top - (max_y - 2))
+            top = max(0, top - visible)
 
 
 def action_toggle_active(stdscr, unit):
