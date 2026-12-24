@@ -1421,7 +1421,7 @@ def action_new_bot(stdscr):
         "[Service]\n"
         "Type=simple\n"
         f"User={user}\n"
-        f"WorkingDirectory={systemd_quote_arg(workdir)}\n"
+        f"WorkingDirectory={workdir.replace(chr(37), chr(37) * 2)}\n"
         f"ExecStart={systemd_quote_arg(executable)} {systemd_quote_arg(script)}\n"
         "Restart=on-failure\n"
         "RestartSec=5\n\n"
