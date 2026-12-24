@@ -693,7 +693,7 @@ def action_adopt(stdscr):
         return
     old_unit = all_units[idx]
     old_path = os.path.join(UNIT_DIR, old_unit)
-    if not os.path.exists(old_path):
+    if not os.path.isfile(old_path):
         message_box(stdscr, "Файл юнита не найден на диске (возможно, генерируется динамически).", "Ошибка")
         return
 
@@ -707,63 +707,130 @@ def action_adopt(stdscr):
         return
     desc = prompt_line(stdscr, "Описание (Description=)", get_description(old_unit))
 
-    with open(old_path) as f:
+    with open(old_path, encoding="utf-8") as f:
         content = f.read()
 
     lines = content.splitlines()
     out_lines = []
     desc_written = False
     install_seen = False
+    wanted_by_written = False
     for line in lines:
-        if line.strip().startswith("Description="):
+        stripped = line.strip()
+        if stripped.startswith("Description="):
             out_lines.append(f"Description={desc}")
             desc_written = True
-        elif line.strip() == "[Install]":
+        elif stripped == "[Install]":
             install_seen = True
             out_lines.append(line)
+        elif install_seen and stripped.startswith("WantedBy="):
+            targets = stripped.partition("=")[2].split()
+            if TARGET_NAME not in targets:
+                targets.append(TARGET_NAME)
+            out_lines.append("WantedBy=" + " ".join(targets))
+            wanted_by_written = True
         else:
             out_lines.append(line)
+
     if not desc_written:
         out_lines.insert(1, f"Description={desc}")
-    if install_seen:
+    if not install_seen:
+        out_lines.extend(["", "[Install]", f"WantedBy=multi-user.target {TARGET_NAME}"])
+    elif not wanted_by_written:
         out_lines.append(f"WantedBy={TARGET_NAME}")
-    else:
-        out_lines.append("")
-        out_lines.append("[Install]")
-        out_lines.append(f"WantedBy=multi-user.target {TARGET_NAME}")
 
     was_enabled = get_enabled_state(old_unit) == "enabled"
+    old_was_active = get_active_state(old_unit) == "active"
+
+    def rollback_new_unit():
+        systemctl("stop", new_unit)
+        systemctl("disable", new_unit)
+        if os.path.exists(new_path):
+            os.remove(new_path)
+        systemctl("daemon-reload")
+        if old_was_active:
+            systemctl("start", old_unit)
 
     def do_adopt():
-        with open(new_path, "w") as f:
-            f.write("\n".join(out_lines) + "\n")
-        systemctl("daemon-reload")
-        if was_enabled:
-            systemctl("enable", new_unit)
-        systemctl("stop", old_unit)
-        systemctl("start", new_unit)
+        try:
+            with open(new_path, "x", encoding="utf-8") as f:
+                f.write("\\n".join(out_lines) + "\\n")
 
-    run_with_progress(stdscr, f"Переношу {old_unit} в {new_unit}...", do_adopt)
+            result = systemctl("daemon-reload")
+            if result.returncode != 0:
+                raise RuntimeError(f"daemon-reload: {result.stderr.strip()}")
+
+            if was_enabled:
+                result = systemctl("enable", new_unit)
+                if result.returncode != 0:
+                    raise RuntimeError(f"Не удалось включить {new_unit}: {result.stderr.strip()}")
+
+            result = systemctl("stop", old_unit)
+            if result.returncode != 0:
+                raise RuntimeError(f"Не удалось остановить {old_unit}: {result.stderr.strip()}")
+
+            result = systemctl("start", new_unit)
+            if result.returncode != 0:
+                raise RuntimeError(f"Не удалось запустить {new_unit}: {result.stderr.strip()}")
+        except Exception:
+            rollback_new_unit()
+            raise
+
+    try:
+        run_with_progress(stdscr, f"Переношу {old_unit} в {new_unit}...", do_adopt)
+    except Exception as exc:
+        message_box(stdscr, f"{exc}\\n\\nИсходный сервис сохранён; выполнена попытка восстановить его работу.", "Усыновление отменено")
+        return
 
     state = wait_for_active_state(stdscr, new_unit, f"Проверяю запуск {new_unit}...", timeout=5.0)
-    write_note(new_unit, f"# {name}\n\nОписание: {desc}\nУсыновлён из: {old_unit}\nДата: {datetime.now():%Y-%m-%d}\n")
+    if state != "active":
+        rollback_new_unit()
+        message_box(stdscr,
+                    f"{new_unit} не запустился (state={state}).\\n"
+                    f"Новый unit удалён; исходный сервис восстановлен.",
+                    "Усыновление отменено")
+        return
 
-    if state == "active":
-        if confirm(stdscr,
-                   f"{new_unit} запущен успешно.\n"
-                   f"Отключить и удалить старый {old_unit}?",
-                   "Усыновление прошло успешно"):
-            def cleanup_old():
-                systemctl("disable", old_unit)
-                os.remove(old_path)
+    write_note(new_unit, f"# {name}\\n\\nОписание: {desc}\\nУсыновлён из: {old_unit}\\nДата: {datetime.now():%Y-%m-%d}\\n")
+
+    if was_enabled:
+        result = systemctl("disable", old_unit)
+        if result.returncode != 0:
+            message_box(stdscr,
+                        f"{new_unit} работает, но автозапуск старого {old_unit} отключить не удалось.\\n"
+                        f"Проверьте его вручную, чтобы оба сервиса не стартовали после перезагрузки.\\n"
+                        f"{result.stderr.strip()}",
+                        "Нужно внимание")
+
+    if confirm(stdscr,
+               f"{new_unit} успешно запущен.\\n"
+               f"Удалить старый unit-файл {old_unit}?\\n"
+               f"Перед удалением он будет сохранён в резервную копию.",
+               "Усыновление прошло успешно"):
+        def cleanup_old():
+            backup_dir = os.path.join(NOTES_DIR, "unit-backups")
+            os.makedirs(backup_dir, exist_ok=True)
+            backup_path = os.path.join(
+                backup_dir, f"{old_unit}.{datetime.now():%Y%m%d-%H%M%S}.bak"
+            )
+            shutil.copy2(old_path, backup_path)
+            os.remove(old_path)
+            result = systemctl("daemon-reload")
+            if result.returncode != 0:
+                shutil.copy2(backup_path, old_path)
                 systemctl("daemon-reload")
-            run_with_progress(stdscr, f"Убираю старый {old_unit}...", cleanup_old)
-        message_box(stdscr, f"{old_unit} -> {new_unit} готово.", "Готово")
+                raise RuntimeError(f"Ошибка daemon-reload. Старый unit восстановлен: {backup_path}")
+            return backup_path
+        try:
+            backup_path = run_with_progress(stdscr, f"Удаляю старый {old_unit}...", cleanup_old)
+            message_box(stdscr, f"{old_unit} удалён.\\nРезервная копия: {backup_path}", "Готово")
+        except Exception as exc:
+            message_box(stdscr, str(exc), "Старый unit сохранён")
     else:
         message_box(stdscr,
-                    f"Новый сервис не стартовал (state={state}).\n"
-                    f"Старый {old_unit} НЕ тронут, можно посмотреть логи и повторить.",
-                    "Внимание")
+                    f"Готово: {old_unit} заменён на {new_unit}.\\n"
+                    f"Старый unit-файл оставлен на диске и отключён от автозапуска (если был включён).",
+                    "Готово")
 
 
 # ---------------------------------------------------------------------------
