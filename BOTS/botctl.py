@@ -288,6 +288,74 @@ def confirm(stdscr, text, title="Подтвердите"):
             return False
 
 
+
+def show_help(stdscr):
+    """Адаптивная справка по клавишам с прокруткой на небольших терминалах."""
+    entries = [
+        ("НАВИГАЦИЯ", ""),
+        ("↑ / ↓, j / k", "Перемещение по списку служб"),
+        ("/", "Поиск по имени, unit, описанию и состоянию"),
+        ("F", "Сбросить фильтр"),
+        ("R", "Обновить список и состояния"),
+        ("Enter / Space", "Запустить или остановить службу"),
+        ("P", "Перезапустить службу"),
+        ("D", "Подробные свойства systemd"),
+        ("L", "Журнал службы (journalctl)"),
+        ("E", "Включить или отключить автозапуск"),
+        ("I", "Изменить заметку / описание"),
+        ("X / Delete", "Удалить управляемую службу"),
+        ("N", "Создать новую службу"),
+        ("A", "Усыновить существующий unit"),
+        ("Q", "Выход"),
+        ("", ""),
+        ("ПОДСКАЗКИ", ""),
+        ("bot-, bot_, bot.", "Все три префикса распознаются автоматически"),
+        ("Без root", "Доступен просмотр; изменения заблокированы"),
+        ("", ""),
+        ("Esc / Q", "Закрыть эту справку"),
+    ]
+    max_y, max_x = stdscr.getmaxyx()
+    if max_y < 8 or max_x < 36:
+        message_box(stdscr, "Увеличьте окно терминала, чтобы открыть справку.", "Справка")
+        return
+    height = min(max_y - 2, len(entries) + 4)
+    width = min(max_x - 4, 84)
+    win = centered_win(stdscr, height, width, "СПРАВКА · КЛАВИШИ")
+    top = 0
+    visible = height - 4
+    while True:
+        win.erase()
+        win.box()
+        win.addstr(0, 2, " СПРАВКА · КЛАВИШИ ", curses.A_BOLD)
+        for row in range(visible):
+            i = top + row
+            if i >= len(entries):
+                break
+            key, description = entries[i]
+            y = 1 + row
+            if not key:
+                continue
+            if not description:
+                win.addstr(y, 2, key, curses.color_pair(COLOR_HEADER) | curses.A_BOLD)
+            else:
+                key_width = min(20, max(12, width // 3))
+                win.addstr(y, 2, key[:key_width].ljust(key_width), curses.color_pair(COLOR_ENABLED) | curses.A_BOLD)
+                win.addstr(y, 3 + key_width, description[:width - key_width - 6])
+        footer = "↑/↓ прокрутка   PgUp/PgDn страница   Q/Esc закрыть"
+        win.addstr(height - 2, 2, footer[:width - 4], curses.A_DIM)
+        win.refresh()
+        ch = win.getch()
+        if ch in (ord("q"), ord("Q"), 27, curses.KEY_F1):
+            return
+        if ch == curses.KEY_UP:
+            top = max(0, top - 1)
+        elif ch == curses.KEY_DOWN:
+            top = min(max(0, len(entries) - visible), top + 1)
+        elif ch == curses.KEY_NPAGE:
+            top = min(max(0, len(entries) - visible), top + visible)
+        elif ch == curses.KEY_PPAGE:
+            top = max(0, top - visible)
+
 def _read_text_field(win, y, x, maxlen, initial=""):
     """Однострочный ввод с поддержкой Backspace/Delete/стрелок и Unicode (кириллица).
 
