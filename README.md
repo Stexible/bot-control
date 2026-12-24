@@ -23,7 +23,7 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 | Автозапуск вкл/выкл | `F6` / `E` | `systemctl enable` / `disable` |
 | Просмотр деталей | `F4` / `D` | PID, память, число перезапусков, путь unit и параметры состояния |
 | Живой журнал | `F5` / `L` | Автообновление каждые 2 секунды, прокрутка и переход к последним записям |
-| Описание бота | `F7` / `I` | Редактор заметок (Markdown, `/etc/mybots/notes/`) |
+| Алиасы службы | `F7` | Дополнительные имена для поиска; хранятся отдельно в `/etc/mybots/notes/aliases.json` |\n| Заметка / описание | `I` | Редактор заметок в Markdown (`/etc/mybots/notes/`) |
 | Создать нового бота | `F9` / `N` | Пошаговый мастер с генерацией unit-файла и встроенным файловым диалогом |
 | Adopt существующего | `F10` / `A` | Взять systemd-сервис, создать bot-unit; при ошибке запуска выполнить откат |
 | Удалить бота | `F11` / `X` / `Del` | Резервная копия unit-файла, затем остановка и удаление |
@@ -165,7 +165,7 @@ A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd servic
 | Toggle auto-start | `F6` / `E` | `systemctl enable` / `disable` |
 | Service details | `F4` / `D` | PID, memory, restart count, unit path, and runtime state |
 | Live journal | `F5` / `L` | Auto-refresh every 2 seconds, scroll, and jump to latest entries |
-| Bot description | `F7` / `I` | Markdown notes editor (`/etc/mybots/notes/`) |
+| Service aliases | `F7` | Extra searchable names, stored separately in `/etc/mybots/notes/aliases.json` |\n| Notes / description | `I` | Markdown notes editor (`/etc/mybots/notes/`) |
 | Create new bot | `F9` / `N` | Step-by-step wizard with unit generation and built-in file picker |
 | Adopt existing | `F10` / `A` | Create a bot unit from a systemd service; roll back if startup fails |
 | Delete bot | `F11` / `X` / `Del` | Back up unit file, then stop and remove it |
@@ -277,7 +277,7 @@ Bot-Control/
 
 ## How it works
 
-`botctl.py` manages systemd services with the `bot-`, `bot_`, and `bot.` prefixes (e.g. `bot-telegram.service`, `bot_mailer.service`, `bot.backup.service`). All services are grouped under `bots.target`. Notes for legacy `bot-` units keep their existing `<name>.md` paths; `bot_` and `bot.` units use their full unit stem to avoid collisions.
+`botctl.py` manages systemd services with the `bot-`, `bot_`, and `bot.` prefixes (e.g. `bot-telegram.service`, `bot_mailer.service`, `bot.backup.service`). All services are grouped under `bots.target`. Notes for legacy `bot-` units keep their existing `<name>.md` paths; `bot_` and `bot.` units use their full unit stem to avoid collisions. Service aliases are stored separately in `/etc/mybots/notes/aliases.json`, are searchable, and do not rename systemd units.
 
 ## License
 
