@@ -602,6 +602,7 @@ def action_remove(stdscr, unit):
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         backup_path = os.path.join(backup_dir, f"{unit}.{stamp}.bak")
         shutil.copy2(path, backup_path)
+        was_enabled = get_enabled_state(unit) == "enabled"
 
         result = systemctl("stop", unit)
         if result.returncode != 0:
@@ -618,6 +619,8 @@ def action_remove(stdscr, unit):
         if result.returncode != 0:
             shutil.copy2(backup_path, path)
             systemctl("daemon-reload")
+            if was_enabled:
+                systemctl("enable", unit)
             systemctl("start", unit)
             raise RuntimeError(f"Ошибка daemon-reload. Unit восстановлен из {backup_path}")
         return backup_path
