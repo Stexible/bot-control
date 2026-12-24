@@ -86,7 +86,7 @@ class BotCtlHelpersTest(unittest.TestCase):
         class Result:
             returncode = 0
             stderr = ""
-            stdout = "\\n".join(f"line-{i}" for i in range(12))
+            stdout = "\n".join(f"line-{i}" for i in range(12))
 
         with patch.object(botctl.subprocess, "run", return_value=Result()) as mocked:
             self.assertEqual(botctl.recent_log_lines("bot-mail.service", 5),
