@@ -296,7 +296,9 @@ def centered_win(stdscr, height, width, title=""):
                 cell = stdscr.inch(row, col)
                 attrs = cell & curses.A_ATTRIBUTES
                 pair = curses.pair_number(cell)
-                stdscr.chgat(row, col, 1, attrs | curses.A_DIM, pair)
+                # Цветовая пара уже входит в A_ATTRIBUTES; chgat принимает
+                # только координаты, длину и атрибуты, отдельного pair-аргумента нет.
+                stdscr.chgat(row, col, 1, attrs | curses.A_DIM)
             except curses.error:
                 pass
     stdscr.refresh()
@@ -1762,10 +1764,10 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
 
     stdscr.hline(footer_top, 1, curses.ACS_HLINE, max_x - 2)
     buttons = [
-        ("F1", "Помощь"), ("F2", "Старт/Стоп"), ("F3", "Рестарт"),
-        ("F4", "Детали"), ("F5", "Журнал"), ("F6", "Автозапуск"),
+        ("F1", "Помощь"), ("F2", "Пуск/Стоп"), ("F3", "Рестарт"),
+        ("F4", "Детали"), ("F5", "Журнал"), ("F6", "Автозап."),
         ("F7", "Алиасы"), ("F8", "Поиск"), ("F9", "Новый"),
-        ("F10", "Усыновить"), ("F11", "Удалить"), ("F12", "Выход"),
+        ("F10", "Усынов."), ("F11", "Удалить"), ("F12", "Выход"),
     ]
     cell_w = max(1, (max_x - 4) // 6)
     for i, (key, label) in enumerate(buttons):
@@ -1774,9 +1776,11 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
         top_y = footer_top + 1 + group_row * 2
         attr = curses.color_pair(COLOR_FKEY) | curses.A_BOLD
         try:
-            # Ключ и подпись — отдельные строки, обе входят в область клика.
-            stdscr.addstr(top_y, col, f" {key}".ljust(cell_w)[:cell_w], attr)
-            stdscr.addstr(top_y + 1, col, f" {label}"[:cell_w].ljust(cell_w), attr)
+            # Одна строка текста на широкой двухстрочной кнопке.
+            # Вторая строка — дополнительная область для удобного клика.
+            button_text = f" {key} {label}"
+            stdscr.addstr(top_y, col, button_text[:cell_w].ljust(cell_w), attr)
+            stdscr.addstr(top_y + 1, col, " " * cell_w, attr)
         except curses.error:
             pass
     stdscr.refresh()
