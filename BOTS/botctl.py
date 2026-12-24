@@ -1082,7 +1082,7 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
                           line_attr if i == selected else enabled_attr)
             stdscr.addstr(y, col_name + col_active + col_enabled + 3, desc_s, line_attr)
 
-    footer1 = "[Enter] Старт/Стоп  [P] Перезапуск  [E] Автозапуск  [D] Детали  [I] Заметка  [L] Логи"
+    footer1 = "[Enter/Space] Старт/Стоп  [P] Перезапуск  [E] Автозапуск  [D] Детали  [I] Заметка  [L] Логи"
     footer2 = "[/] Фильтр  [F] Сброс  [N] Новый  [A] Усыновить  [X] Удалить  [R] Обновить  [Q] Выход"
     stdscr.addstr(max_y - 2, 0, footer1[:max_x - 1], curses.A_REVERSE)
     stdscr.addstr(max_y - 1, 0, footer2[:max_x - 1], curses.A_REVERSE)
