@@ -251,6 +251,43 @@ def init_colors():
     curses.init_pair(COLOR_FKEY, curses.COLOR_WHITE, curses.COLOR_BLUE)
 
 
+
+def draw_function_bar(stdscr):
+    """Рисует нижнюю панель F1–F12 отдельным верхним слоем поверх модальных окон."""
+    max_y, max_x = stdscr.getmaxyx()
+    if max_y < 16 or max_x < 50:
+        return
+    try:
+        bar = curses.newwin(5, max_x, max_y - 7, 0)
+        bar.erase()
+        bar.hline(0, 1, curses.ACS_HLINE, max_x - 2)
+        buttons = [
+            ("F1", "Помощь"), ("F2", "Пуск/Стоп"), ("F3", "Рестарт"),
+            ("F4", "Детали"), ("F5", "Журнал"), ("F6", "Автозап."),
+            ("F7", "Алиасы"), ("F8", "Поиск"), ("F9", "Новый"),
+            ("F10", "Усынов."), ("F11", "Удалить"), ("F12", "Выход"),
+        ]
+        cell_w = max(1, (max_x - 4) // 6)
+        attr = curses.color_pair(COLOR_FKEY) | curses.A_BOLD | curses.A_DIM
+        for i, (key, label) in enumerate(buttons):
+            group_row = i // 6
+            col = 2 + (i % 6) * cell_w
+            top_y = 1 + group_row * 2
+            button_text = f" {key} {label}"
+            bar.addstr(top_y, col, button_text[:cell_w].ljust(cell_w), attr)
+            bar.addstr(top_y + 1, col, " " * cell_w, attr)
+        bar.noutrefresh()
+        curses.doupdate()
+    except curses.error:
+        pass
+
+
+def refresh_modal(win, stdscr):
+    """Обновляет модальное окно, затем возвращает нижнюю панель поверх него."""
+    win.refresh()
+    if stdscr is not None:
+        draw_function_bar(stdscr)
+
 def mouse_event(win):
     """Возвращает координаты мыши относительно окна и маску события."""
     try:
@@ -332,7 +369,7 @@ def message_box(stdscr, text, title="Сообщение"):
     for i, line in enumerate(lines):
         win.addstr(1 + i, 2, line)
     win.addstr(height - 2, 2, "Нажмите любую клавишу...", curses.A_DIM)
-    win.refresh()
+    refresh_modal(win, stdscr)
     win.getch()
 
 
@@ -492,7 +529,7 @@ def show_help(stdscr):
         elif ch == curses.KEY_PPAGE:
             top = max(0, top - visible)
 
-def _read_text_field(win, y, x, maxlen, initial=""):
+def _read_text_field(win, y, x, maxlen, initial="", stdscr=None):
     """Однострочный ввод с поддержкой Backspace/Delete/стрелок и Unicode (кириллица).
 
     Используем get_wch() вместо getstr()/getch() — только он корректно
@@ -559,7 +596,7 @@ def prompt_line(stdscr, title, initial=""):
     win = centered_win(stdscr, height, width, title)
     win.addstr(2, 2, "> ")
     win.refresh()
-    result = _read_text_field(win, 2, 4, width - 6, initial)
+    result = _read_text_field(win, 2, 4, width - 6, initial, stdscr)
     return (result if result is not None else initial).strip()
 
 
@@ -1270,7 +1307,7 @@ def action_edit_aliases(stdscr, unit):
     win.addstr(4, 2, "например: почта, mail, mailer")
     win.addstr(6, 2, "Enter — сохранить · пустая строка — удалить · Esc — отмена", curses.A_DIM)
     win.refresh()
-    raw = _read_text_field(win, 5, 4, width - 6, ", ".join(current))
+    raw = _read_text_field(win, 5, 4, width - 6, ", ".join(current), stdscr)
     if raw is None:
         return
     raw = raw.strip()
@@ -1762,27 +1799,7 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
         else:
             stdscr.addstr(8, panel_x, "Нет выбранной службы.", curses.A_DIM)
 
-    stdscr.hline(footer_top, 1, curses.ACS_HLINE, max_x - 2)
-    buttons = [
-        ("F1", "Помощь"), ("F2", "Пуск/Стоп"), ("F3", "Рестарт"),
-        ("F4", "Детали"), ("F5", "Журнал"), ("F6", "Автозап."),
-        ("F7", "Алиасы"), ("F8", "Поиск"), ("F9", "Новый"),
-        ("F10", "Усынов."), ("F11", "Удалить"), ("F12", "Выход"),
-    ]
-    cell_w = max(1, (max_x - 4) // 6)
-    for i, (key, label) in enumerate(buttons):
-        group_row = i // 6
-        col = 2 + (i % 6) * cell_w
-        top_y = footer_top + 1 + group_row * 2
-        attr = curses.color_pair(COLOR_FKEY) | curses.A_BOLD
-        try:
-            # Одна строка текста на широкой двухстрочной кнопке.
-            # Вторая строка — дополнительная область для удобного клика.
-            button_text = f" {key} {label}"
-            stdscr.addstr(top_y, col, button_text[:cell_w].ljust(cell_w), attr)
-            stdscr.addstr(top_y + 1, col, " " * cell_w, attr)
-        except curses.error:
-            pass
+    draw_function_bar(stdscr)
     stdscr.refresh()
     return top
 
