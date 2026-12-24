@@ -10,7 +10,7 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 
 Набор инструментов для управления процессами ботов (Telegram, Discord и т.д.) как systemd-сервисами на Linux-сервере без графического интерфейса.
 
-- **`botctl.py`** — TUI-приложение на Python (curses) с dashboard-экраном, цветовой индикацией и живым поиском для создания, запуска, остановки, настройки и мониторинга ботов
+- **`botctl.py`** — TUI-приложение на Python (curses) с dashboard-экраном с боковой панелью выбранной службы, оформленной карточкой свойств, цветовой индикацией и живым поиском для создания, запуска, остановки, настройки и мониторинга ботов
 - **`start_choice.sh`** — загрузочное меню, показываемое при входе в TTY1 на сервере без дисплея
 
 ## Возможности
@@ -151,7 +151,7 @@ TUI service manager for bots based on systemd + boot menu for headless servers.
 
 A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd services on a headless Linux server.
 
-- **`botctl.py`** — a Python curses TUI with a dashboard layout, color status indicators, and live search for creating, starting, stopping, configuring, and monitoring bots
+- **`botctl.py`** — a Python curses TUI with a dashboard layout with a selected-service side panel, framed property view, color status indicators, and live search for creating, starting, stopping, configuring, and monitoring bots
 - **`start_choice.sh`** — a boot menu displayed at TTY1 login on displayless servers
 
 ## Features
