@@ -1233,7 +1233,8 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
     stdscr.box()
     title = " BOT-CONTROL  /  SYSTEMD DASHBOARD "
     stdscr.addstr(1, 2, title[:max_x - 5], curses.color_pair(COLOR_HEADER) | curses.A_BOLD)
-    stdscr.addstr(1, max(3, max_x - 24), " LIVE  •  TUI ", curses.color_pair(COLOR_ACTIVE) | curses.A_BOLD)
+    if max_x >= 72:
+        stdscr.addstr(1, max_x - 22, " LIVE  •  TUI ", curses.color_pair(COLOR_ACTIVE) | curses.A_BOLD)
 
     active_count = sum(1 for r in rows if r["active"] == "active")
     failed_count = sum(1 for r in rows if r["active"] == "failed")
