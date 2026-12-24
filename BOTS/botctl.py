@@ -16,6 +16,7 @@ import curses
 import curses.textpad
 import locale
 import os
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -24,6 +25,7 @@ import time
 from datetime import datetime
 
 PREFIX = "bot-"
+BOT_PREFIXES = ("bot-", "bot_", "bot.")
 TARGET_NAME = "bots.target"
 UNIT_DIR = "/etc/systemd/system"
 NOTES_DIR = "/etc/mybots/notes"
@@ -52,13 +54,18 @@ def ensure_notes_dir():
     os.makedirs(NOTES_DIR, exist_ok=True)
 
 
+def is_bot_unit(unit):
+    """Проверяет, относится ли имя unit к управляемым bot-сервисам."""
+    return unit.endswith(".service") and unit.startswith(BOT_PREFIXES)
+
+
 def list_bot_units():
-    """Список всех *.service с префиксом bot- (включая неактивные/failed)."""
-    result = systemctl("list-unit-files", f"{PREFIX}*.service", "--no-legend")
+    """Все bot-*, bot_* и bot.* сервисы, включая выключенные и failed."""
+    result = systemctl("list-unit-files", "--type=service", "--no-legend")
     names = []
     for line in result.stdout.splitlines():
         parts = line.split()
-        if parts and parts[0].endswith(".service"):
+        if parts and is_bot_unit(parts[0]):
             names.append(parts[0])
     return sorted(set(names))
 
@@ -95,10 +102,12 @@ def get_description(name):
 
 def short_name(unit):
     n = unit
-    if n.startswith(PREFIX):
-        n = n[len(PREFIX):]
+    for prefix in BOT_PREFIXES:
+        if n.startswith(prefix):
+            n = n[len(prefix):]
+            break
     if n.endswith(".service"):
-        n = n[: -len(".service")]
+        n = n[:-len(".service")]
     return n
 
 
@@ -645,7 +654,7 @@ def action_new_bot(stdscr):
 
 
 def action_adopt(stdscr):
-    all_units = [u for u in list_all_service_units() if not u.startswith(PREFIX)]
+    all_units = [u for u in list_all_service_units() if not is_bot_unit(u)]
     idx = select_from_list(stdscr, "Выберите сервис для 'усыновления'", all_units)
     if idx is None:
         return
@@ -745,7 +754,7 @@ def draw_table(stdscr, rows, selected, top):
 
     visible_rows = max_y - 6
     if not rows:
-        stdscr.addstr(4, 2, "Сервисы с префиксом bot- не найдены. Нажмите [n] чтобы создать новый.")
+        stdscr.addstr(4, 2, "Сервисы bot-, bot_ и bot. не найдены. Нажмите [n] чтобы создать новый.")
     else:
         if selected < top:
             top = selected
@@ -853,7 +862,7 @@ def main(stdscr):
 
 
 def cli_report(no_color=False):
-    """Headless-режим: печатает текущий статус всех bot-* сервисов в виде
+    """Headless-режим: печатает текущий статус всех bot-сервисов (bot-, bot_ и bot.) в виде
     простых цветных строк, пригодных для вставки в bash-скрипты (например
     start_choice.sh при логине/SSH). Не требует root — is-active читается
     без привилегий. Список берётся динамически из systemd, поэтому при
@@ -869,7 +878,7 @@ def cli_report(no_color=False):
 
     units = list_bot_units()
     if not units:
-        print(f"{YELLOW}Сервисы с префиксом {PREFIX} не найдены.{NC}")
+        print(f"{YELLOW}Сервисы с префиксами {", ".join(BOT_PREFIXES)} не найдены.{NC}")
         return
 
     for unit in units:
