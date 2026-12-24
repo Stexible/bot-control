@@ -320,9 +320,11 @@ def mouse_double_click(state):
 
 def centered_win(stdscr, height, width, title=""):
     max_y, max_x = stdscr.getmaxyx()
-    height = min(height, max(3, max_y - 2))
+    # Нижние 7 строк зарезервированы под постоянно видимую панель F1–F12.
+    content_height = max(3, max_y - 7)
+    height = min(height, content_height)
     width = min(width, max(8, max_x - 2))
-    y = max(0, (max_y - height) // 2)
+    y = max(0, (content_height - height) // 2)
     x = max(0, (max_x - width) // 2)
     # Затемняем фон, сохраняя исходные атрибуты символов.
     # В частности, A_ALTCHARSET нужен ACS-псевдографике (рамки/разделители):
@@ -363,6 +365,10 @@ def message_box(stdscr, text, title="Сообщение"):
     lines = []
     for para in text.split("\n"):
         lines.extend(textwrap.wrap(para, 60) or [""])
+    max_y, _ = stdscr.getmaxyx()
+    max_lines = max(1, max_y - 11)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines - 1] + ["…"]
     height = len(lines) + 4
     width = max(len(title) + 6, max((len(l) for l in lines), default=20) + 4, 30)
     win = centered_win(stdscr, height, width, title)
@@ -491,7 +497,7 @@ def show_help(stdscr):
     if max_y < 8 or max_x < 36:
         message_box(stdscr, "Увеличьте окно терминала, чтобы открыть справку.", "Справка")
         return
-    height = min(max_y - 2, len(entries) + 4)
+    height = min(max_y - 7, len(entries) + 4)
     width = min(max_x - 4, 84)
     win = centered_win(stdscr, height, width, "СПРАВКА · КЛАВИШИ")
     top = 0
@@ -608,7 +614,7 @@ def edit_multiline(stdscr, title, initial_text=""):
     кириллицу/UTF-8 при вводе. Ctrl-G — сохранить, Esc — отменить.
     """
     max_y, max_x = stdscr.getmaxyx()
-    height, width = max_y - 4, max_x - 8
+    height, width = max(5, max_y - 7), max_x - 8
     win = centered_win(stdscr, height, width, f"{title}  (Ctrl-G сохранить, Esc отмена)")
     inner_h = height - 2
     inner_w = width - 2
@@ -743,7 +749,7 @@ def select_from_list(stdscr, title, items):
         return None
 
     max_y, max_x = stdscr.getmaxyx()
-    height = max(8, min(max_y - 2, 24))
+    height = max(8, min(max_y - 7, 24))
     width = max(24, min(max_x - 2, 100))
     win = centered_win(stdscr, height, width, title)
     query = ""
@@ -872,7 +878,7 @@ def browse_path(stdscr, title, start_path="/", select_directory=False):
     selected = 0
     top = 0
     max_y, max_x = stdscr.getmaxyx()
-    height = max(10, min(max_y - 4, 24))
+    height = max(8, min(max_y - 7, 24))
     width = max(40, min(max_x - 4, 100))
     win = centered_win(stdscr, height, width, title)
 
@@ -1152,7 +1158,7 @@ def show_details(stdscr, unit):
     entries.extend(("", line) for line in recent_log_lines(unit, 8))
 
     max_y, max_x = stdscr.getmaxyx()
-    height = max(8, max_y - 4)
+    height = max(8, max_y - 7)
     width = max(40, max_x - 8)
     win = centered_win(stdscr, height, width, f" СВОЙСТВА СЛУЖБЫ · {unit} ")
     top = 0
