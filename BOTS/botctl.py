@@ -907,8 +907,8 @@ def action_new_bot(stdscr):
     if not os.path.isabs(workdir) or not os.path.isdir(workdir):
         message_box(stdscr, "Рабочая директория не найдена.", "Ошибка")
         return
-    if not os.path.isabs(executable) or not os.path.isfile(executable):
-        message_box(stdscr, "Исполняемый файл не найден. Укажите абсолютный путь.", "Ошибка")
+    if not os.path.isabs(executable) or not os.path.isfile(executable) or not os.access(executable, os.X_OK):
+        message_box(stdscr, "Исполняемый файл не найден или не имеет права на выполнение.", "Ошибка")
         return
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", user):
         message_box(stdscr, "Укажите корректное имя пользователя Linux.", "Ошибка")
