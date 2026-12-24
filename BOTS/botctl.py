@@ -1153,7 +1153,7 @@ def action_edit_aliases(stdscr, unit):
             if alias.casefold() in alias_keys
         ]
         if conflicts:
-            details = "\\n".join(f"{alias} — {other_unit}" for other_unit, alias in conflicts)
+            details = "\n".join(f"{alias} — {other_unit}" for other_unit, alias in conflicts)
             raise ValueError("Эти алиасы уже назначены другим службам:\\n" + details)
         write_aliases(unit, aliases)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
