@@ -1670,7 +1670,7 @@ def main(stdscr):
                         row = my - (screen_y - 2)
                         index = row * 6 + col
                         if 0 <= index < 12:
-                            ch = curses.KEY_F(index + 1)
+                            ch = curses.KEY_F0 + (index + 1)
                         else:
                             continue
                     elif 6 <= my < screen_y - 3 and mx < (int(screen_x * 0.58) if screen_x >= 100 else screen_x):
@@ -1685,16 +1685,16 @@ def main(stdscr):
             except curses.error:
                 continue
 
-        if ch in (ord("q"), ord("Q"), curses.KEY_F(12)):
+        if ch in (ord("q"), ord("Q"), curses.KEY_F0 + (12)):
             break
 
         elif ch in (curses.KEY_F1, ord("?")):
             show_help(stdscr)
-        elif ch == curses.KEY_F(8):
+        elif ch == curses.KEY_F0 + (8):
             filter_query = prompt_line(stdscr, "Фильтр (имя, unit, описание, статус)", filter_query)
             rows = filter_rows(all_rows, filter_query)
             selected = top = 0
-        elif ch == curses.KEY_F(9):
+        elif ch == curses.KEY_F0 + (9):
             if can_manage:
                 action_new_bot(stdscr)
                 all_rows = collect_rows()
@@ -1702,7 +1702,7 @@ def main(stdscr):
                 selected = min(selected, max(0, len(rows) - 1))
             else:
                 message_box(stdscr, "Создание и изменение сервисов требует запуска через sudo.", "Только чтение")
-        elif ch == curses.KEY_F(10):
+        elif ch == curses.KEY_F0 + (10):
             if can_manage:
                 action_adopt(stdscr)
                 all_rows = collect_rows()
@@ -1751,7 +1751,7 @@ def main(stdscr):
 
         elif rows:
             unit = rows[selected]["unit"]
-            if ch in (10, 13, ord(" "), curses.KEY_F(2)):
+            if ch in (10, 13, ord(" "), curses.KEY_F0 + (2)):
                 if can_manage:
                     action_toggle_active(stdscr, unit)
                     all_rows = collect_rows()
@@ -1759,7 +1759,7 @@ def main(stdscr):
                     selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Управление сервисами требует запуска через sudo.", "Только чтение")
-            elif ch in (ord("p"), ord("P"), curses.KEY_F(3)):
+            elif ch in (ord("p"), ord("P"), curses.KEY_F0 + (3)):
                 if can_manage:
                     action_restart(stdscr, unit)
                     all_rows = collect_rows()
@@ -1767,7 +1767,7 @@ def main(stdscr):
                     selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Перезапуск сервисов требует запуска через sudo.", "Только чтение")
-            elif ch in (ord("e"), ord("E"), curses.KEY_F(6)):
+            elif ch in (ord("e"), ord("E"), curses.KEY_F0 + (6)):
                 if can_manage:
                     action_toggle_enabled(stdscr, unit)
                     all_rows = collect_rows()
@@ -1783,7 +1783,7 @@ def main(stdscr):
                     selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Редактирование заметок требует запуска через sudo.", "Только чтение")
-            elif ch == curses.KEY_F(7):
+            elif ch == curses.KEY_F0 + (7):
                 if can_manage:
                     action_edit_aliases(stdscr, unit)
                     all_rows = collect_rows()
@@ -1791,11 +1791,11 @@ def main(stdscr):
                     selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Изменение алиасов требует запуска через sudo.", "Только чтение")
-            elif ch in (ord("d"), ord("D"), curses.KEY_F(4)):
+            elif ch in (ord("d"), ord("D"), curses.KEY_F0 + (4)):
                 show_details(stdscr, unit)
-            elif ch in (ord("l"), ord("L"), curses.KEY_F(5)):
+            elif ch in (ord("l"), ord("L"), curses.KEY_F0 + (5)):
                 show_logs(stdscr, unit)
-            elif ch in (curses.KEY_DC, ord("x"), ord("X"), curses.KEY_F(11)):
+            elif ch in (curses.KEY_DC, ord("x"), ord("X"), curses.KEY_F0 + (11)):
                 if can_manage:
                     action_remove(stdscr, unit)
                     all_rows = collect_rows()
