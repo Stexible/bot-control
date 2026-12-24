@@ -18,7 +18,8 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 | Функция | Горячая клавиша | Описание |
 |---|---|---|
 | Список всех ботов | — | Таблица с именем, статусом, автозапуском и описанием |
-| Запуск / Остановка | `Enter` / `Space` | Переключение состояния сервиса |
+| Запуск / Остановка | `Enter` | Запуск или остановка сервиса |
+| Перезапуск | `P` | Явный перезапуск с проверкой результата |
 | Автозапуск вкл/выкл | `E` | `systemctl enable` / `disable` |
 | Просмотр деталей | `D` | PID, память, число перезапусков, путь unit и параметры состояния |
 | Просмотр логов | `L` | Последние 300 строк из journalctl |
@@ -143,7 +144,8 @@ A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd servic
 | Feature | Hotkey | Description |
 |---|---|---|
 | List all bots | — | Table with name, status, auto-start, and description |
-| Start / Stop | `Enter` / `Space` | Toggle service state |
+| Start / Stop | `Enter` | Start or stop the service |
+| Restart | `P` | Explicit restart with state check |
 | Toggle auto-start | `E` | `systemctl enable` / `disable` |
 | Service details | `D` | PID, memory, restart count, unit path, and runtime state |
 | View logs | `L` | Last 300 lines from journalctl |
