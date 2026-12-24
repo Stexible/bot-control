@@ -588,9 +588,9 @@ def action_remove(stdscr, unit):
         message_box(stdscr, f"Отказ: {unit} не является bot-сервисом.", "Защита")
         return
     if not confirm(stdscr,
-                    f"Удалить сервис {unit} полностью?\n"
-                    f"Unit-файл будет сохранён в резервную копию, затем сервис будет остановлен и удалён.",
-                    "Удаление сервиса"):
+                   f"Удалить сервис {unit} полностью?\\n"
+                   "Unit-файл будет сохранён в резервную копию. Состояние сервиса при ошибке будет восстановлено.",
+                   "Удаление сервиса"):
         return
 
     def do_remove():
@@ -600,38 +600,43 @@ def action_remove(stdscr, unit):
 
         backup_dir = os.path.join(NOTES_DIR, "unit-backups")
         os.makedirs(backup_dir, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         backup_path = os.path.join(backup_dir, f"{unit}.{stamp}.bak")
         shutil.copy2(path, backup_path)
         was_enabled = get_enabled_state(unit) == "enabled"
+        was_active = get_active_state(unit) == "active"
 
-        result = systemctl("stop", unit)
-        if result.returncode != 0:
-            raise RuntimeError(f"Не удалось остановить {unit}: {result.stderr.strip()}")
-
-        if get_enabled_state(unit) == "enabled":
-            result = systemctl("disable", unit)
+        try:
+            result = systemctl("stop", unit)
             if result.returncode != 0:
-                systemctl("start", unit)
-                raise RuntimeError(f"Не удалось отключить автозапуск {unit}: {result.stderr.strip()}")
+                raise RuntimeError(f"Не удалось остановить {unit}: {result.stderr.strip()}")
 
-        os.remove(path)
-        result = systemctl("daemon-reload")
-        if result.returncode != 0:
-            shutil.copy2(backup_path, path)
+            if was_enabled:
+                result = systemctl("disable", unit)
+                if result.returncode != 0:
+                    raise RuntimeError(f"Не удалось отключить автозапуск {unit}: {result.stderr.strip()}")
+
+            os.remove(path)
+            result = systemctl("daemon-reload")
+            if result.returncode != 0:
+                raise RuntimeError(f"daemon-reload: {result.stderr.strip()}")
+        except Exception:
+            if not os.path.exists(path):
+                shutil.copy2(backup_path, path)
             systemctl("daemon-reload")
             if was_enabled:
                 systemctl("enable", unit)
-            systemctl("start", unit)
-            raise RuntimeError(f"Ошибка daemon-reload. Unit восстановлен из {backup_path}")
+            if was_active:
+                systemctl("start", unit)
+            raise
         return backup_path
 
     try:
         backup_path = run_with_progress(stdscr, f"Удаляю {unit}...", do_remove)
     except Exception as exc:
-        message_box(stdscr, str(exc), "Удаление не завершено")
+        message_box(stdscr, f"{exc}\\n\\nВыполнена попытка вернуть исходный unit и его состояние.", "Удаление не завершено")
         return
-    message_box(stdscr, f"{unit} удалён.\nРезервная копия: {backup_path}", "Готово")
+    message_box(stdscr, f"{unit} удалён.\\nРезервная копия: {backup_path}", "Готово")
 
 
 def action_edit_description(stdscr, unit):
@@ -771,33 +776,38 @@ def action_adopt(stdscr):
         content = f.read()
 
     lines = content.splitlines()
-    out_lines = []
-    desc_written = False
-    install_seen = False
-    wanted_by_written = False
-    for line in lines:
-        stripped = line.strip()
-        if stripped.startswith("Description="):
-            out_lines.append(f"Description={desc}")
-            desc_written = True
-        elif stripped == "[Install]":
-            install_seen = True
-            out_lines.append(line)
-        elif install_seen and stripped.startswith("WantedBy="):
-            targets = stripped.partition("=")[2].split()
+    out_lines = list(lines)
+
+    # Обновляем Description только внутри [Unit].
+    unit_start = next((i for i, line in enumerate(out_lines) if line.strip() == "[Unit]"), None)
+    if unit_start is None:
+        out_lines[0:0] = ["[Unit]"]
+        unit_start = 0
+    unit_end = next((i for i in range(unit_start + 1, len(out_lines))
+                     if out_lines[i].strip().startswith("[") and out_lines[i].strip().endswith("]")), len(out_lines))
+    desc_index = next((i for i in range(unit_start + 1, unit_end)
+                       if out_lines[i].strip().startswith("Description=")), None)
+    if desc_index is None:
+        out_lines.insert(unit_start + 1, f"Description={desc}")
+    else:
+        out_lines[desc_index] = f"Description={desc}"
+
+    # WantedBy должен находиться именно внутри [Install], до следующей секции.
+    install_start = next((i for i, line in enumerate(out_lines) if line.strip() == "[Install]"), None)
+    if install_start is None:
+        out_lines.extend(["", "[Install]", f"WantedBy=multi-user.target {TARGET_NAME}"])
+    else:
+        install_end = next((i for i in range(install_start + 1, len(out_lines))
+                            if out_lines[i].strip().startswith("[") and out_lines[i].strip().endswith("]")), len(out_lines))
+        wanted_index = next((i for i in range(install_start + 1, install_end)
+                             if out_lines[i].strip().startswith("WantedBy=")), None)
+        if wanted_index is None:
+            out_lines.insert(install_end, f"WantedBy={TARGET_NAME}")
+        else:
+            targets = out_lines[wanted_index].partition("=")[2].split()
             if TARGET_NAME not in targets:
                 targets.append(TARGET_NAME)
-            out_lines.append("WantedBy=" + " ".join(targets))
-            wanted_by_written = True
-        else:
-            out_lines.append(line)
-
-    if not desc_written:
-        out_lines.insert(1, f"Description={desc}")
-    if not install_seen:
-        out_lines.extend(["", "[Install]", f"WantedBy=multi-user.target {TARGET_NAME}"])
-    elif not wanted_by_written:
-        out_lines.append(f"WantedBy={TARGET_NAME}")
+            out_lines[wanted_index] = "WantedBy=" + " ".join(targets)
 
     was_enabled = get_enabled_state(old_unit) == "enabled"
     old_was_active = get_active_state(old_unit) == "active"
