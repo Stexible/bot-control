@@ -530,6 +530,130 @@ def select_from_list(stdscr, title, items):
             top = idx - visible + 1
 
 
+
+def list_directory_entries(path, show_hidden=False, directories_only=False):
+    """Возвращает отсортированные (каталоги, файлы); скрытые элементы опциональны."""
+    directories, files = [], []
+    with os.scandir(path) as entries:
+        for entry in entries:
+            if not show_hidden and entry.name.startswith("."):
+                continue
+            try:
+                if entry.is_dir(follow_symlinks=True):
+                    directories.append(entry.name)
+                elif not directories_only and entry.is_file(follow_symlinks=True):
+                    files.append(entry.name)
+            except OSError:
+                continue
+    return sorted(directories, key=str.casefold), sorted(files, key=str.casefold)
+
+
+def browse_path(stdscr, title, start_path="/", select_directory=False):
+    """Псевдооконный файловый диалог. Enter открывает, Backspace — вверх,
+    H показывает скрытые файлы, / вводит путь, S выбирает текущий каталог."""
+    current = os.path.abspath(os.path.expanduser(start_path or "/"))
+    if not os.path.isdir(current):
+        current = os.path.dirname(current) or "/"
+    show_hidden = False
+    selected = 0
+    top = 0
+    max_y, max_x = stdscr.getmaxyx()
+    height = max(10, min(max_y - 4, 24))
+    width = max(40, min(max_x - 4, 100))
+    win = centered_win(stdscr, height, width, title)
+
+    while True:
+        try:
+            directories, files = list_directory_entries(
+                current, show_hidden, directories_only=select_directory
+            )
+            error = ""
+        except OSError as exc:
+            directories, files, error = [], [], str(exc)
+
+        entries = [("dir", "..", "..")]
+        entries.extend(("dir", name, name + "/") for name in directories)
+        if not select_directory:
+            entries.extend(("file", name, name) for name in files)
+        selected = min(selected, max(0, len(entries) - 1))
+        visible = height - 5
+        if selected < top:
+            top = selected
+        elif selected >= top + visible:
+            top = selected - visible + 1
+
+        win.erase()
+        win.box()
+        win.addstr(0, 2, f" {title} ", curses.A_BOLD)
+        path_label = current
+        if len(path_label) > width - 4:
+            path_label = "…" + path_label[-(width - 5):]
+        win.addstr(1, 2, path_label[:width - 4], curses.A_UNDERLINE)
+        if error:
+            win.addstr(2, 2, error[:width - 4], curses.color_pair(COLOR_FAILED))
+        for row in range(visible):
+            index = top + row
+            y = 2 + row
+            win.move(y, 1)
+            win.clrtoeol()
+            if index < len(entries):
+                kind, name, label = entries[index]
+                prefix = "[D] " if kind == "dir" else "    "
+                text = (prefix + label)[:width - 5]
+                attr = curses.color_pair(COLOR_SELECTED) if index == selected else (
+                    curses.color_pair(COLOR_ENABLED) if kind == "dir" else curses.A_NORMAL
+                )
+                win.addstr(y, 2, text, attr)
+        footer = "Enter открыть/выбрать  Backspace вверх  H скрытые  / путь  S этот каталог  Esc отмена"
+        win.addstr(height - 2, 2, footer[:width - 4], curses.A_DIM)
+        win.refresh()
+
+        ch = win.getch()
+        if ch in (27, ord("q"), ord("Q")):
+            return None
+        if ch in (curses.KEY_UP, ord("k")):
+            selected = max(0, selected - 1)
+        elif ch in (curses.KEY_DOWN, ord("j")):
+            selected = min(len(entries) - 1, selected + 1)
+        elif ch == curses.KEY_NPAGE:
+            selected = min(len(entries) - 1, selected + visible)
+        elif ch == curses.KEY_PPAGE:
+            selected = max(0, selected - visible)
+        elif ch in (curses.KEY_BACKSPACE, 8, 127):
+            parent = os.path.dirname(current.rstrip(os.sep)) or os.sep
+            current, selected, top = parent, 0, 0
+        elif ch in (ord("h"), ord("H")):
+            show_hidden = not show_hidden
+            selected = top = 0
+        elif ch == ord("/"):
+            typed = prompt_line(stdscr, "Перейти к абсолютному пути", current)
+            candidate = os.path.abspath(os.path.expanduser(typed))
+            if os.path.isdir(candidate):
+                current, selected, top = candidate, 0, 0
+            else:
+                message_box(stdscr, "Такого каталога нет.", "Путь не найден")
+        elif ch in (ord("s"), ord("S")) and select_directory:
+            return current
+        elif ch in (10, 13, curses.KEY_ENTER) and entries:
+            kind, name, _ = entries[selected]
+            candidate = os.path.abspath(os.path.join(current, name))
+            if kind == "dir":
+                current, selected, top = candidate, 0, 0
+            elif not select_directory and os.path.isfile(candidate):
+                return candidate
+
+
+def choose_path(stdscr, title, initial, start_path, select_directory=False):
+    """Даёт выбрать путь через файловый диалог или ввести его вручную."""
+    choices = ["Открыть файловый диалог", "Ввести путь вручную"]
+    choice = select_from_list(stdscr, title, choices)
+    if choice is None:
+        return initial
+    if choice == 0:
+        selected = browse_path(stdscr, title, start_path, select_directory)
+        return selected if selected is not None else initial
+    return prompt_line(stdscr, title, initial)
+
 def show_logs(stdscr, unit):
     result = run(["journalctl", "-u", unit, "-n", "300", "--no-pager"])
     lines = result.stdout.splitlines() or ["(нет записей в журнале)"]
@@ -753,10 +877,26 @@ def action_new_bot(stdscr):
         return
 
     desc = prompt_line(stdscr, "Краткое описание (Description=)")
-    script = prompt_line(stdscr, "Абсолютный путь к скрипту / entrypoint")
-    workdir = prompt_line(stdscr, "Рабочая директория", os.path.dirname(script) or "/")
-    user = prompt_line(stdscr, "Пользователь для запуска", os.environ.get("SUDO_USER", "root"))
-    executable = prompt_line(stdscr, "Исполняемый файл (Python, Node, Bash...)", "/usr/bin/python3")
+    run_user = os.environ.get("SUDO_USER", "root")
+    try:
+        import pwd
+        home_dir = pwd.getpwnam(run_user).pw_dir
+    except (ImportError, KeyError):
+        home_dir = "/home"
+    script = choose_path(
+        stdscr, "Выбор скрипта / entrypoint", "", home_dir, select_directory=False
+    )
+    if not script:
+        return
+    workdir = choose_path(
+        stdscr, "Выбор рабочей директории", os.path.dirname(script) or "/",
+        os.path.dirname(script) or "/", select_directory=True
+    )
+    user = prompt_line(stdscr, "Пользователь для запуска", run_user)
+    executable = choose_path(
+        stdscr, "Выбор исполняемого файла", "/usr/bin/python3",
+        "/usr/bin", select_directory=False
+    )
 
     if not desc or "\n" in desc or "\r" in desc:
         message_box(stdscr, "Описание не должно быть пустым или содержать переносы строк.", "Ошибка")
