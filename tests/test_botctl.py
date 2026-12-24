@@ -40,6 +40,29 @@ class BotCtlHelpersTest(unittest.TestCase):
         self.assertEqual(botctl.filter_rows(rows, "bot.backup"), [rows[1]])
         self.assertEqual(botctl.filter_rows(rows, ""), rows)
 
+    def test_filter_searches_service_aliases(self):
+        rows = [
+            {"name": "mail", "unit": "bot-mail.service", "desc": "Telegram relay",
+             "active": "active", "enabled": "enabled", "aliases": ["почта", "mailer"]},
+        ]
+        self.assertEqual(botctl.filter_rows(rows, "ПОЧТА"), rows)
+
+    def test_alias_parser_deduplicates_and_rejects_control_chars(self):
+        self.assertEqual(botctl.parse_aliases("mailer, Почта, mailer"), ["mailer", "Почта"])
+        with self.assertRaises(ValueError):
+            botctl.parse_aliases("valid, bad\\nname")
+        with self.assertRaises(ValueError):
+            botctl.parse_aliases("x" * 41)
+
+    def test_aliases_are_saved_atomically_in_separate_metadata_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(botctl, "NOTES_DIR", tmp), \\
+                 patch.object(botctl, "ALIASES_FILE", str(pathlib.Path(tmp) / "aliases.json")):
+                botctl.write_aliases("bot-mail.service", ["mailer", "почта"])
+                self.assertEqual(botctl.read_aliases("bot-mail.service"), ["mailer", "почта"])
+                botctl.write_aliases("bot-mail.service", [])
+                self.assertEqual(botctl.read_aliases("bot-mail.service"), [])
+
     def test_live_selector_filters_by_substring_case_insensitively(self):
         items = ["ssh.service", "cron.service", "seabattle.service", "bot-mail.service"]
         self.assertEqual(
