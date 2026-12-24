@@ -10,7 +10,7 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 
 Набор инструментов для управления процессами ботов (Telegram, Discord и т.д.) как systemd-сервисами на Linux-сервере без графического интерфейса.
 
-- **`botctl.py`** — полноценное TUI-приложение на Python (curses) для создания, запуска, остановки, настройки и мониторинга ботов
+- **`botctl.py`** — TUI-приложение на Python (curses) с dashboard-экраном с боковой панелью выбранной службы, оформленной карточкой свойств, цветовой индикацией и живым поиском для создания, запуска, остановки, настройки и мониторинга ботов
 - **`start_choice.sh`** — загрузочное меню, показываемое при входе в TTY1 на сервере без дисплея
 
 ## Возможности
@@ -18,15 +18,34 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 | Функция | Горячая клавиша | Описание |
 |---|---|---|
 | Список всех ботов | — | Таблица с именем, статусом, автозапуском и описанием |
-| Запуск / Остановка | `Enter` / `Space` | Переключение состояния сервиса |
-| Автозапуск вкл/выкл | `E` | `systemctl enable` / `disable` |
-| Просмотр логов | `L` | Последние 300 строк из journalctl |
-| Описание бота | `I` | Редактор заметок (Markdown, `/etc/mybots/notes/`) |
-| Создать нового бота | `N` | Пошаговый мастер с генерацией unit-файла |
-| Adopt существующего | `A` | Взять любой systemd-сервис и превратить в `bot-*` |
-| Удалить бота | `X` / `Del` | Остановка, отключение, удаление unit-файла |
+| Запуск / Остановка | `F2` / `Enter` | Запуск или остановка сервиса |
+| Перезапуск | `F3` / `P` | Явный перезапуск с проверкой результата |
+| Автозапуск вкл/выкл | `F6` / `E` | `systemctl enable` / `disable` |
+| Просмотр деталей | `F4` / `D` | PID, память, число перезапусков, путь unit и параметры состояния |
+| Живой журнал | `F5` / `L` | Автообновление каждые 2 секунды, прокрутка и переход к последним записям |
+| Алиасы службы | `F7` | Дополнительные имена для поиска; хранятся отдельно в `/etc/mybots/notes/aliases.json` |\n| Заметка / описание | `I` | Редактор заметок в Markdown (`/etc/mybots/notes/`) |
+| Создать нового бота | `F9` / `N` | Пошаговый мастер с генерацией unit-файла и встроенным файловым диалогом |
+| Adopt существующего | `F10` / `A` | Взять systemd-сервис, создать bot-unit; при ошибке запуска выполнить откат |
+| Удалить бота | `F11` / `X` / `Del` | Резервная копия unit-файла, затем остановка и удаление |
+| Поиск / фильтр | `F8` / `/` | Фильтр по имени, unit-файлу, описанию и состоянию; `F` сбрасывает |
+| Поиск в списках | Ввод текста | Живая фильтрация в окнах выбора; Ctrl+U очищает строку поиска |
 | Обновить список | `R` | Перечитать сервисы из systemd |
-| CLI-отчёт | `--report` | Цветной статус для SSH/скриптов |
+| Справка | `F1` / `?` | Открыть адаптивную подсказку по клавишам |
+| Нижняя панель | `F1`–`F12` | Кнопки можно нажимать F-клавишами или мышью; клик выбирает службу, двойной клик запускает/останавливает её; колесо прокручивает список |\n| Выход | `F12` / `Q` | Завершить работу |\n| CLI-отчёт | `--report` | Цветной статус для SSH/скриптов |
+
+### Файловый диалог при создании бота
+
+В мастере создания (`N`) для скрипта, рабочей директории и исполняемого файла можно выбрать файловый диалог или ручной ввод пути.
+
+- Стрелки вверх/вниз — перемещение по списку.
+- `Enter` — открыть каталог или выбрать файл.
+- `Backspace` — перейти в родительский каталог.
+- `H` — показать/скрыть скрытые файлы.
+- `/` — перейти к каталогу по введённому абсолютному пути.
+- `S` — выбрать текущий каталог (при выборе рабочей директории).
+- `Esc` — отменить выбор.
+
+Диалог работает на стандартной библиотеке Python и не требует установки файлового менеджера.
 
 ## Требования
 
@@ -39,10 +58,10 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 ```bash
 # Клонировать репозиторий
 git clone https://github.com/Stexible/bot-control.git
-cd Bot-Control
+cd bot-control
 
 # (Опционально) Создать симлинк для удобства
-sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctl
+sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctrl
 ```
 
 ## Использование
@@ -51,7 +70,7 @@ sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctl
 # TUI-менеджер (нужен root)
 sudo python3 BOTS/botctl.py
 # или через симлинк:
-sudo botctl
+sudo botctrl
 
 # CLI-отчёт (работает без root)
 python3 BOTS/botctl.py --report
@@ -117,7 +136,7 @@ Bot-Control/
 
 ## Как это работает
 
-`botctl.py` управляет systemd-сервисами с префиксом `bot-` (например, `bot-telegram.service`). Все сервисы группируются в `bots.target`. Заметки для каждого бота хранятся в `/etc/mybots/notes/<имя>.md`.
+`botctl.py` управляет systemd-сервисами с префиксами `bot-`, `bot_` и `bot.` (например, `bot-telegram.service`, `bot_mailer.service`, `bot.backup.service`). Все сервисы группируются в `bots.target`. Заметки для каждого бота хранятся в `/etc/mybots/notes/<имя>.md`; заметки для `bot_` и `bot.` используют полное имя unit, чтобы не конфликтовать с `bot-`.
 
 ---
 
@@ -133,7 +152,7 @@ TUI service manager for bots based on systemd + boot menu for headless servers.
 
 A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd services on a headless Linux server.
 
-- **`botctl.py`** — a full-featured TUI application built with Python curses for creating, starting, stopping, configuring, and monitoring bots
+- **`botctl.py`** — a Python curses TUI with a dashboard layout with a selected-service side panel, framed property view, color status indicators, and live search for creating, starting, stopping, configuring, and monitoring bots
 - **`start_choice.sh`** — a boot menu displayed at TTY1 login on displayless servers
 
 ## Features
@@ -141,15 +160,34 @@ A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd servic
 | Feature | Hotkey | Description |
 |---|---|---|
 | List all bots | — | Table with name, status, auto-start, and description |
-| Start / Stop | `Enter` / `Space` | Toggle service state |
-| Toggle auto-start | `E` | `systemctl enable` / `disable` |
-| View logs | `L` | Last 300 lines from journalctl |
-| Bot description | `I` | Markdown notes editor (`/etc/mybots/notes/`) |
-| Create new bot | `N` | Step-by-step wizard with unit file generation |
-| Adopt existing | `A` | Take any systemd service and turn it into a `bot-*` service |
-| Delete bot | `X` / `Del` | Stop, disable, and remove unit file |
+| Start / Stop | `F2` / `Enter` | Start or stop the service |
+| Restart | `F3` / `P` | Explicit restart with state check |
+| Toggle auto-start | `F6` / `E` | `systemctl enable` / `disable` |
+| Service details | `F4` / `D` | PID, memory, restart count, unit path, and runtime state |
+| Live journal | `F5` / `L` | Auto-refresh every 2 seconds, scroll, and jump to latest entries |
+| Service aliases | `F7` | Extra searchable names, stored separately in `/etc/mybots/notes/aliases.json` |\n| Notes / description | `I` | Markdown notes editor (`/etc/mybots/notes/`) |
+| Create new bot | `F9` / `N` | Step-by-step wizard with unit generation and built-in file picker |
+| Adopt existing | `F10` / `A` | Create a bot unit from a systemd service; roll back if startup fails |
+| Delete bot | `F11` / `X` / `Del` | Back up unit file, then stop and remove it |
+| Search / filter | `F8` / `/` | Filter by name, unit file, description, and state; `F` clears it |
+| Search in pickers | Type to filter | Live filtering in selection dialogs; Ctrl+U clears the query |
 | Refresh list | `R` | Re-read services from systemd |
+| Function bar | `F1`–`F12` | Buttons work with function keys or mouse; click selects a service, double-click toggles it, and the wheel scrolls the list |\n| Exit | `F12` / `Q` | Quit the manager |\n| Keyboard help | `F1` / `?` | Open the adaptive shortcut reference |
 | CLI report | `--report` | Colored status for SSH / scripts |
+
+### File picker in the bot creation wizard
+
+In the create wizard (`N`), the script/entrypoint, working directory, and executable can be selected with the built-in file picker or entered manually.
+
+- Up/Down — move through the list.
+- `Enter` — open a directory or select a file.
+- `Backspace` — go to the parent directory.
+- `H` — show/hide hidden files.
+- `/` — jump to a directory by entering its absolute path.
+- `S` — select the current directory (when choosing a working directory).
+- `Esc` — cancel.
+
+The picker uses Python's standard library and does not require an external file manager.
 
 ## Requirements
 
@@ -161,10 +199,10 @@ A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd servic
 
 ```bash
 git clone https://github.com/Stexible/bot-control.git
-cd Bot-Control
+cd bot-control
 
 # (Optional) Create a symlink for convenience
-sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctl
+sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctrl
 ```
 
 ## Usage
@@ -173,7 +211,7 @@ sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctl
 # TUI manager (requires root)
 sudo python3 BOTS/botctl.py
 # or via symlink:
-sudo botctl
+sudo botctrl
 
 # CLI status report (works without root)
 python3 BOTS/botctl.py --report
@@ -239,8 +277,15 @@ Bot-Control/
 
 ## How it works
 
-`botctl.py` manages systemd services with the `bot-` prefix (e.g., `bot-telegram.service`). All services are grouped under `bots.target`. Notes for each bot are stored in `/etc/mybots/notes/<name>.md`.
+`botctl.py` manages systemd services with the `bot-`, `bot_`, and `bot.` prefixes (e.g. `bot-telegram.service`, `bot_mailer.service`, `bot.backup.service`). All services are grouped under `bots.target`. Notes for legacy `bot-` units keep their existing `<name>.md` paths; `bot_` and `bot.` units use their full unit stem to avoid collisions. Service aliases are stored separately in `/etc/mybots/notes/aliases.json`, are searchable, and do not rename systemd units.
 
 ## License
 
 MIT
+
+
+### Алиасы служб / Service aliases
+
+Алиасы — дополнительные поисковые имена конкретной службы, а не псевдонимы systemd и не отдельные службы. Например, для `bot-Mail.service` можно задать `почта, mail, mailer`; поиск по любому из этих слов найдёт исходную службу. В редакторе F7: Enter сохраняет список, пустая строка удаляет алиасы, Esc отменяет действие без изменений.
+
+Aliases are alternate search terms for one service, not systemd aliases or additional services. For example, `почта, mail, mailer` can all find `bot-Mail.service`. In the F7 editor, Enter saves, an empty value removes aliases, and Esc cancels without changing anything.
