@@ -96,6 +96,9 @@ def get_enabled_state(name):
     val = result.stdout.strip()
     return val if val else "unknown"
 
+def is_enabled_state(state):
+    return state in ("enabled", "enabled-runtime", "linked", "linked-runtime")
+
 
 def get_description(name):
     return unit_show(name, "Description")
@@ -673,7 +676,7 @@ def action_remove(stdscr, unit):
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         backup_path = os.path.join(backup_dir, f"{unit}.{stamp}.bak")
         shutil.copy2(path, backup_path)
-        was_enabled = get_enabled_state(unit) == "enabled"
+        was_enabled = is_enabled_state(get_enabled_state(unit))
         was_active = get_active_state(unit) == "active"
 
         try:
@@ -885,7 +888,7 @@ def action_adopt(stdscr):
                 targets.append(TARGET_NAME)
             out_lines[wanted_index] = "WantedBy=" + " ".join(targets)
 
-    was_enabled = get_enabled_state(old_unit) == "enabled"
+    was_enabled = is_enabled_state(get_enabled_state(old_unit))
     old_was_active = get_active_state(old_unit) == "active"
 
     def rollback_new_unit():
