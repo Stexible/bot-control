@@ -30,6 +30,7 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 | Поиск / фильтр | `/` / `F` | Фильтр по имени, unit-файлу, описанию и состоянию; F сбрасывает |
 | Поиск в списках | Ввод текста | Живая фильтрация в окнах выбора; Ctrl+U очищает строку поиска |
 | Обновить список | `R` | Перечитать сервисы из systemd |
+| Справка | `F1` / `?` | Открыть адаптивную подсказку по клавишам |
 | CLI-отчёт | `--report` | Цветной статус для SSH/скриптов |
 
 ### Файловый диалог при создании бота
@@ -171,6 +172,7 @@ A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd servic
 | Search / filter | `/` / `F` | Filter by name, unit file, description, and state; F clears it |
 | Search in pickers | Type to filter | Live filtering in selection dialogs; Ctrl+U clears the query |
 | Refresh list | `R` | Re-read services from systemd |
+| Keyboard help | `F1` / `?` | Open the adaptive shortcut reference |
 | CLI report | `--report` | Colored status for SSH / scripts |
 
 ### File picker in the bot creation wizard
