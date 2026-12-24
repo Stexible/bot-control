@@ -891,14 +891,17 @@ def action_adopt(stdscr):
     def rollback_new_unit():
         problems = []
         if os.path.exists(new_path):
-            for verb in ("stop", "disable"):
-                result = systemctl(verb, new_unit)
-                if result.returncode != 0 and verb == "stop":
-                    problems.append(f"{verb} {new_unit}: {result.stderr.strip()}")
-            try:
-                os.remove(new_path)
-            except OSError as exc:
-                problems.append(f"не удалось удалить {new_path}: {exc}")
+            stopped = systemctl("stop", new_unit)
+            if stopped.returncode != 0:
+                problems.append(f"stop {new_unit}: {stopped.stderr.strip()}")
+            disabled = systemctl("disable", new_unit)
+            if disabled.returncode != 0:
+                problems.append(f"disable {new_unit}: {disabled.stderr.strip()}")
+            if stopped.returncode == 0:
+                try:
+                    os.remove(new_path)
+                except OSError as exc:
+                    problems.append(f"не удалось удалить {new_path}: {exc}")
         result = systemctl("daemon-reload")
         if result.returncode != 0:
             problems.append(f"daemon-reload: {result.stderr.strip()}")
@@ -974,7 +977,7 @@ def action_adopt(stdscr):
             backup_dir = os.path.join(NOTES_DIR, "unit-backups")
             os.makedirs(backup_dir, exist_ok=True)
             backup_path = os.path.join(
-                backup_dir, f"{old_unit}.{datetime.now():%Y%m%d-%H%M%S}.bak"
+                backup_dir, f"{old_unit}.{datetime.now():%Y%m%d-%H%M%S-%f}.bak"
             )
             shutil.copy2(old_path, backup_path)
             os.remove(old_path)
