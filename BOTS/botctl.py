@@ -399,6 +399,13 @@ def confirm(stdscr, text, title="Подтвердите"):
     win.refresh()
     while True:
         ch = win.getch()
+        if ch == curses.KEY_MOUSE:
+            event = mouse_event(win)
+            if event:
+                mx, my, state = event
+                if mouse_button1(state) and my == height - 2:
+                    return mx < 13
+            continue
         if ch in (ord("y"), ord("Y")):
             return True
         if ch in (ord("n"), ord("N"), 27):
@@ -993,6 +1000,15 @@ def show_logs(stdscr, unit):
             ch = stdscr.getch()
             if ch == -1:
                 continue
+            if ch == curses.KEY_MOUSE:
+                event = mouse_event(stdscr)
+                if event:
+                    _, _, state = event
+                    wheel = mouse_wheel(state)
+                    if wheel:
+                        follow = False
+                        top = max(0, min(max(0, len(lines) - visible), top + wheel))
+                continue
             if ch in (ord("q"), ord("Q"), 27):
                 return
             elif ch == curses.KEY_UP:
@@ -1127,6 +1143,14 @@ def show_details(stdscr, unit):
         win.addstr(height - 2, 2, footer[:width - 4], curses.A_DIM)
         win.refresh()
         ch = win.getch()
+        if ch == curses.KEY_MOUSE:
+            event = mouse_event(win)
+            if event:
+                _, _, state = event
+                wheel = mouse_wheel(state)
+                if wheel:
+                    top = max(0, min(max(0, len(entries) - visible), top + wheel))
+            continue
         if ch in (ord("q"), ord("Q"), 27):
             return
         elif ch == curses.KEY_UP:
