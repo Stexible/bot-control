@@ -1136,11 +1136,16 @@ def action_remove(stdscr, unit):
 
 def action_edit_aliases(stdscr, unit):
     current = read_aliases(unit)
-    raw = prompt_line(
-        stdscr,
-        "Алиасы через запятую (пусто — удалить все)",
-        ", ".join(current),
-    )
+    height, width = 5, 68
+    win = centered_win(stdscr, height, width, "Алиасы службы")
+    win.addstr(1, 2, "Дополнительные имена для поиска этой службы:")
+    win.addstr(2, 2, "Через запятую. Например: почта, mail, mailer")
+    win.addstr(3, 2, "Enter — сохранить; пустая строка — удалить алиасы; Esc — отмена.")
+    win.refresh()
+    raw = _read_text_field(win, 2, 4, width - 6, ", ".join(current))
+    if raw is None:
+        return
+    raw = raw.strip()
     try:
         aliases = parse_aliases(raw)
         alias_keys = {alias.casefold() for alias in aliases}
@@ -1161,7 +1166,7 @@ def action_edit_aliases(stdscr, unit):
         return
     message_box(
         stdscr,
-        "Алиасы сохранены." if aliases else "Алиасы удалены.",
+        "Алиасы сохранены." if aliases else "Все алиасы этой службы удалены.",
         "Готово",
     )
 
@@ -1673,7 +1678,7 @@ def main(stdscr):
                 )
                 if wheel_up or wheel_down:
                     if rows:
-                        selected = max(0, selected - 3) if wheel_up else min(len(rows) - 1, selected + 3)
+                        selected = max(0, selected - 1) if wheel_up else min(len(rows) - 1, selected + 1)
                     continue
 
                 click_mask = (
