@@ -282,3 +282,10 @@ Bot-Control/
 ## License
 
 MIT
+
+
+### Алиасы служб / Service aliases
+
+Алиасы — дополнительные поисковые имена конкретной службы, а не псевдонимы systemd и не отдельные службы. Например, для `bot-Mail.service` можно задать `почта, mail, mailer`; поиск по любому из этих слов найдёт исходную службу. В редакторе F7: Enter сохраняет список, пустая строка удаляет алиасы, Esc отменяет действие без изменений.
+
+Aliases are alternate search terms for one service, not systemd aliases or additional services. For example, `почта, mail, mailer` can all find `bot-Mail.service`. In the F7 editor, Enter saves, an empty value removes aliases, and Esc cancels without changing anything.
