@@ -1730,13 +1730,14 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
                 ("АЛИАСЫ", ", ".join(current.get("aliases", [])) or "Не заданы"),
                 ("ОПИСАНИЕ", current["desc"] or "Нет описания"),
             ]
+            log_header_y = footer_top - 9
             y = 7
             for label, value in details:
-                if y >= footer_top - 2:
+                if y >= log_header_y - 2:
                     break
                 stdscr.addstr(y, panel_x, label, curses.A_DIM)
                 y += 1
-                if y >= footer_top - 2:
+                if y >= log_header_y - 2:
                     break
                 attr = curses.color_pair(state_color) | curses.A_BOLD if label == "СОСТОЯНИЕ" else curses.A_BOLD
                 text_value = str(value)
@@ -1749,7 +1750,6 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
                 y += 1
             # Журнал закреплён внизу панели. Текст активной службы светлый,
             # неактивной — приглушённый; детали выше не перекрывают этот блок.
-            log_header_y = footer_top - 9
             if log_header_y > 7:
                 stdscr.addstr(log_header_y, panel_x, "ПОСЛЕДНИЕ СТРОКИ ЖУРНАЛА",
                               curses.A_BOLD | curses.A_UNDERLINE)
