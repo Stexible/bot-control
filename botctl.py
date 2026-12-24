@@ -1799,8 +1799,8 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
         else:
             stdscr.addstr(8, panel_x, "Нет выбранной службы.", curses.A_DIM)
 
-    draw_function_bar(stdscr)
     stdscr.refresh()
+    draw_function_bar(stdscr)
     return top
 
 def main(stdscr):
