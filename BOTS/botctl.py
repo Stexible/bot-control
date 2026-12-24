@@ -687,7 +687,7 @@ def action_new_bot(stdscr):
     if not os.path.isabs(python_bin) or not os.path.isfile(python_bin):
         message_box(stdscr, "Интерпретатор не найден.", "Ошибка")
         return
-    if not user or any(c.isspace() for c in user):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", user):
         message_box(stdscr, "Укажите корректное имя пользователя Linux.", "Ошибка")
         return
 
@@ -765,12 +765,18 @@ def action_adopt(stdscr):
     name = prompt_line(stdscr, "Новое короткое имя (без bot-/.service)", short_name(old_unit))
     if not name:
         return
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]*", name) or name.startswith(BOT_PREFIXES):
+        message_box(stdscr, "Имя должно содержать латинские буквы, цифры, точку, _, @ или дефис; без префикса bot-.", "Некорректное имя")
+        return
     new_unit = f"{PREFIX}{name}.service"
     new_path = os.path.join(UNIT_DIR, new_unit)
     if os.path.exists(new_path):
         message_box(stdscr, f"{new_unit} уже существует.", "Ошибка")
         return
     desc = prompt_line(stdscr, "Описание (Description=)", get_description(old_unit))
+    if not desc or "\n" in desc or "\r" in desc:
+        message_box(stdscr, "Описание не должно быть пустым или содержать переносы строк.", "Ошибка")
+        return
 
     with open(old_path, encoding="utf-8") as f:
         content = f.read()
@@ -952,7 +958,9 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
 
     visible_rows = max_y - 6
     if not rows:
-        stdscr.addstr(4, 2, "Сервисы bot-, bot_ и bot. не найдены. Нажмите [n] чтобы создать новый.")
+        empty_text = ("По этому фильтру ничего не найдено." if filter_query
+                      else "Сервисы bot-, bot_ и bot. не найдены. Нажмите [n] чтобы создать новый.")
+        stdscr.addstr(4, 2, empty_text[:max_x - 4])
     else:
         if selected < top:
             top = selected
@@ -1052,6 +1060,7 @@ def main(stdscr):
                 action_new_bot(stdscr)
                 all_rows = collect_rows()
                 rows = filter_rows(all_rows, filter_query)
+                selected = min(selected, max(0, len(rows) - 1))
             else:
                 message_box(stdscr, "Создание и изменение сервисов требует запуска через sudo.", "Только чтение")
 
@@ -1060,6 +1069,7 @@ def main(stdscr):
                 action_adopt(stdscr)
                 all_rows = collect_rows()
                 rows = filter_rows(all_rows, filter_query)
+                selected = min(selected, max(0, len(rows) - 1))
             else:
                 message_box(stdscr, "Усыновление сервисов требует запуска через sudo.", "Только чтение")
 
@@ -1070,6 +1080,7 @@ def main(stdscr):
                     action_toggle_active(stdscr, unit)
                     all_rows = collect_rows()
                     rows = filter_rows(all_rows, filter_query)
+                    selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Управление сервисами требует запуска через sudo.", "Только чтение")
             elif ch in (ord("e"), ord("E")):
@@ -1077,6 +1088,7 @@ def main(stdscr):
                     action_toggle_enabled(stdscr, unit)
                     all_rows = collect_rows()
                     rows = filter_rows(all_rows, filter_query)
+                    selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Изменение автозапуска требует запуска через sudo.", "Только чтение")
             elif ch in (ord("i"), ord("I")):
@@ -1084,6 +1096,7 @@ def main(stdscr):
                     action_edit_description(stdscr, unit)
                     all_rows = collect_rows()
                     rows = filter_rows(all_rows, filter_query)
+                    selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Редактирование заметок требует запуска через sudo.", "Только чтение")
             elif ch in (ord("l"), ord("L")):
