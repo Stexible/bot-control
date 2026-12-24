@@ -587,7 +587,7 @@ def action_remove(stdscr, unit):
         message_box(stdscr, f"Отказ: {unit} не является bot-сервисом.", "Защита")
         return
     if not confirm(stdscr,
-                    f"Удалить сервис {unit} полностью?\\n"
+                    f"Удалить сервис {unit} полностью?\n"
                     f"Unit-файл будет сохранён в резервную копию, затем сервис будет остановлен и удалён.",
                     "Удаление сервиса"):
         return
@@ -627,7 +627,7 @@ def action_remove(stdscr, unit):
     except Exception as exc:
         message_box(stdscr, str(exc), "Удаление не завершено")
         return
-    message_box(stdscr, f"{unit} удалён.\\nРезервная копия: {backup_path}", "Готово")
+    message_box(stdscr, f"{unit} удалён.\nРезервная копия: {backup_path}", "Готово")
 
 
 def action_edit_description(stdscr, unit):
@@ -754,7 +754,7 @@ def action_adopt(stdscr):
     def do_adopt():
         try:
             with open(new_path, "x", encoding="utf-8") as f:
-                f.write("\\n".join(out_lines) + "\\n")
+                f.write("\n".join(out_lines) + "\n")
 
             result = systemctl("daemon-reload")
             if result.returncode != 0:
@@ -779,32 +779,32 @@ def action_adopt(stdscr):
     try:
         run_with_progress(stdscr, f"Переношу {old_unit} в {new_unit}...", do_adopt)
     except Exception as exc:
-        message_box(stdscr, f"{exc}\\n\\nИсходный сервис сохранён; выполнена попытка восстановить его работу.", "Усыновление отменено")
+        message_box(stdscr, f"{exc}\n\nИсходный сервис сохранён; выполнена попытка восстановить его работу.", "Усыновление отменено")
         return
 
     state = wait_for_active_state(stdscr, new_unit, f"Проверяю запуск {new_unit}...", timeout=5.0)
     if state != "active":
         rollback_new_unit()
         message_box(stdscr,
-                    f"{new_unit} не запустился (state={state}).\\n"
+                    f"{new_unit} не запустился (state={state}).\n"
                     f"Новый unit удалён; исходный сервис восстановлен.",
                     "Усыновление отменено")
         return
 
-    write_note(new_unit, f"# {name}\\n\\nОписание: {desc}\\nУсыновлён из: {old_unit}\\nДата: {datetime.now():%Y-%m-%d}\\n")
+    write_note(new_unit, f"# {name}\n\nОписание: {desc}\nУсыновлён из: {old_unit}\nДата: {datetime.now():%Y-%m-%d}\n")
 
     if was_enabled:
         result = systemctl("disable", old_unit)
         if result.returncode != 0:
             message_box(stdscr,
-                        f"{new_unit} работает, но автозапуск старого {old_unit} отключить не удалось.\\n"
-                        f"Проверьте его вручную, чтобы оба сервиса не стартовали после перезагрузки.\\n"
+                        f"{new_unit} работает, но автозапуск старого {old_unit} отключить не удалось.\n"
+                        f"Проверьте его вручную, чтобы оба сервиса не стартовали после перезагрузки.\n"
                         f"{result.stderr.strip()}",
                         "Нужно внимание")
 
     if confirm(stdscr,
-               f"{new_unit} успешно запущен.\\n"
-               f"Удалить старый unit-файл {old_unit}?\\n"
+               f"{new_unit} успешно запущен.\n"
+               f"Удалить старый unit-файл {old_unit}?\n"
                f"Перед удалением он будет сохранён в резервную копию.",
                "Усыновление прошло успешно"):
         def cleanup_old():
@@ -823,12 +823,12 @@ def action_adopt(stdscr):
             return backup_path
         try:
             backup_path = run_with_progress(stdscr, f"Удаляю старый {old_unit}...", cleanup_old)
-            message_box(stdscr, f"{old_unit} удалён.\\nРезервная копия: {backup_path}", "Готово")
+            message_box(stdscr, f"{old_unit} удалён.\nРезервная копия: {backup_path}", "Готово")
         except Exception as exc:
             message_box(stdscr, str(exc), "Старый unit сохранён")
     else:
         message_box(stdscr,
-                    f"Готово: {old_unit} заменён на {new_unit}.\\n"
+                    f"Готово: {old_unit} заменён на {new_unit}.\n"
                     f"Старый unit-файл оставлен на диске и отключён от автозапуска (если был включён).",
                     "Готово")
 
