@@ -24,12 +24,26 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 | Просмотр деталей | `D` | PID, память, число перезапусков, путь unit и параметры состояния |
 | Просмотр логов | `L` | Последние 300 строк из journalctl |
 | Описание бота | `I` | Редактор заметок (Markdown, `/etc/mybots/notes/`) |
-| Создать нового бота | `N` | Пошаговый мастер с генерацией unit-файла |
+| Создать нового бота | `N` | Пошаговый мастер с генерацией unit-файла и встроенным файловым диалогом |
 | Adopt существующего | `A` | Взять systemd-сервис, создать bot-unit; при ошибке запуска выполнить откат |
 | Удалить бота | `X` / `Del` | Резервная копия unit-файла, затем остановка и удаление |
 | Поиск / фильтр | `/` / `F` | Фильтр по имени, unit-файлу, описанию и состоянию; F сбрасывает |
 | Обновить список | `R` | Перечитать сервисы из systemd |
 | CLI-отчёт | `--report` | Цветной статус для SSH/скриптов |
+
+### Файловый диалог при создании бота
+
+В мастере создания (`N`) для скрипта, рабочей директории и исполняемого файла можно выбрать файловый диалог или ручной ввод пути.
+
+- Стрелки вверх/вниз — перемещение по списку.
+- `Enter` — открыть каталог или выбрать файл.
+- `Backspace` — перейти в родительский каталог.
+- `H` — показать/скрыть скрытые файлы.
+- `/` — перейти к каталогу по введённому абсолютному пути.
+- `S` — выбрать текущий каталог (при выборе рабочей директории).
+- `Esc` — отменить выбор.
+
+Диалог работает на стандартной библиотеке Python и не требует установки файлового менеджера.
 
 ## Требования
 
@@ -150,12 +164,26 @@ A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd servic
 | Service details | `D` | PID, memory, restart count, unit path, and runtime state |
 | View logs | `L` | Last 300 lines from journalctl |
 | Bot description | `I` | Markdown notes editor (`/etc/mybots/notes/`) |
-| Create new bot | `N` | Step-by-step wizard with unit file generation |
+| Create new bot | `N` | Step-by-step wizard with unit generation and built-in file picker |
 | Adopt existing | `A` | Create a bot unit from a systemd service; roll back if startup fails |
 | Delete bot | `X` / `Del` | Back up unit file, then stop and remove it |
 | Search / filter | `/` / `F` | Filter by name, unit file, description, and state; F clears it |
 | Refresh list | `R` | Re-read services from systemd |
 | CLI report | `--report` | Colored status for SSH / scripts |
+
+### File picker in the bot creation wizard
+
+In the create wizard (`N`), the script/entrypoint, working directory, and executable can be selected with the built-in file picker or entered manually.
+
+- Up/Down — move through the list.
+- `Enter` — open a directory or select a file.
+- `Backspace` — go to the parent directory.
+- `H` — show/hide hidden files.
+- `/` — jump to a directory by entering its absolute path.
+- `S` — select the current directory (when choosing a working directory).
+- `Esc` — cancel.
+
+The picker uses Python's standard library and does not require an external file manager.
 
 ## Requirements
 
