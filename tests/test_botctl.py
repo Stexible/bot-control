@@ -1,0 +1,51 @@
+import importlib.util
+import pathlib
+import unittest
+from unittest.mock import patch
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("botctl", ROOT / "BOTS" / "botctl.py")
+botctl = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(botctl)
+
+
+class BotCtlHelpersTest(unittest.TestCase):
+    def test_bot_prefixes_are_recognized(self):
+        for unit in ("bot-mail.service", "bot_mail.service", "bot.backup.service"):
+            self.assertTrue(botctl.is_bot_unit(unit), unit)
+        for unit in ("ssh.service", "mybot-mail.service", "bot-mail.socket"):
+            self.assertFalse(botctl.is_bot_unit(unit), unit)
+
+    def test_short_name_removes_only_known_prefix(self):
+        self.assertEqual(botctl.short_name("bot-mail.service"), "mail")
+        self.assertEqual(botctl.short_name("bot_mail.service"), "mail")
+        self.assertEqual(botctl.short_name("bot.backup.service"), "backup")
+
+    def test_filter_searches_name_unit_description_and_state(self):
+        rows = [
+            {"name": "mail", "unit": "bot-mail.service", "desc": "Telegram relay",
+             "active": "active", "enabled": "enabled"},
+            {"name": "backup", "unit": "bot.backup.service", "desc": "Nightly archive",
+             "active": "failed", "enabled": "disabled"},
+        ]
+        self.assertEqual(len(botctl.filter_rows(rows, "TELEGRAM")), 1)
+        self.assertEqual(botctl.filter_rows(rows, "failed")[0]["name"], "backup")
+        self.assertEqual(botctl.filter_rows(rows, "bot.backup"), [rows[1]])
+        self.assertEqual(botctl.filter_rows(rows, ""), rows)
+
+    def test_systemd_execstart_argument_escaping(self):
+        self.assertEqual(
+            botctl.systemd_quote_arg("/opt/my bot/$name%script.py"),
+            '"/opt/my bot/$$name%%script.py"',
+        )
+        self.assertEqual(botctl.systemd_quote_arg('/opt/a"b'), '"/opt/a\\"b"')
+
+    def test_legacy_note_path_is_preserved(self):
+        with patch.object(botctl, "NOTES_DIR", "/tmp/botctl-test-notes"):
+            self.assertEqual(botctl.note_path("bot-mail.service"), "/tmp/botctl-test-notes/mail.md")
+            self.assertEqual(botctl.note_path("bot_mail.service"), "/tmp/botctl-test-notes/bot_mail.md")
+            self.assertEqual(botctl.note_path("bot.mail.service"), "/tmp/botctl-test-notes/bot.mail.md")
+
+
+if __name__ == "__main__":
+    unittest.main()
