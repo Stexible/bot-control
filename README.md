@@ -10,7 +10,7 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 
 Набор инструментов для управления процессами ботов (Telegram, Discord и т.д.) как systemd-сервисами на Linux-сервере без графического интерфейса.
 
-- **`botctl.py`** — полноценное TUI-приложение на Python (curses) для создания, запуска, остановки, настройки и мониторинга ботов
+- **`botctl.py`** — TUI-приложение на Python (curses) с dashboard-экраном, цветовой индикацией и живым поиском для создания, запуска, остановки, настройки и мониторинга ботов
 - **`start_choice.sh`** — загрузочное меню, показываемое при входе в TTY1 на сервере без дисплея
 
 ## Возможности
@@ -28,6 +28,7 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 | Adopt существующего | `A` | Взять systemd-сервис, создать bot-unit; при ошибке запуска выполнить откат |
 | Удалить бота | `X` / `Del` | Резервная копия unit-файла, затем остановка и удаление |
 | Поиск / фильтр | `/` / `F` | Фильтр по имени, unit-файлу, описанию и состоянию; F сбрасывает |
+| Поиск в списках | Ввод текста | Живая фильтрация в окнах выбора; Ctrl+U очищает строку поиска |
 | Обновить список | `R` | Перечитать сервисы из systemd |
 | CLI-отчёт | `--report` | Цветной статус для SSH/скриптов |
 
@@ -150,7 +151,7 @@ TUI service manager for bots based on systemd + boot menu for headless servers.
 
 A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd services on a headless Linux server.
 
-- **`botctl.py`** — a full-featured TUI application built with Python curses for creating, starting, stopping, configuring, and monitoring bots
+- **`botctl.py`** — a Python curses TUI with a dashboard layout, color status indicators, and live search for creating, starting, stopping, configuring, and monitoring bots
 - **`start_choice.sh`** — a boot menu displayed at TTY1 login on displayless servers
 
 ## Features
@@ -168,6 +169,7 @@ A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd servic
 | Adopt existing | `A` | Create a bot unit from a systemd service; roll back if startup fails |
 | Delete bot | `X` / `Del` | Back up unit file, then stop and remove it |
 | Search / filter | `/` / `F` | Filter by name, unit file, description, and state; F clears it |
+| Search in pickers | Type to filter | Live filtering in selection dialogs; Ctrl+U clears the query |
 | Refresh list | `R` | Re-read services from systemd |
 | CLI report | `--report` | Colored status for SSH / scripts |
 
