@@ -16,6 +16,12 @@ class BotCtlHelpersTest(unittest.TestCase):
         for unit in ("ssh.service", "mybot-mail.service", "bot-mail.socket"):
             self.assertFalse(botctl.is_bot_unit(unit), unit)
 
+    def test_enabled_state_includes_runtime_and_linked_units(self):
+        for state in ("enabled", "enabled-runtime", "linked", "linked-runtime"):
+            self.assertTrue(botctl.is_enabled_state(state), state)
+        for state in ("disabled", "static", "indirect", "masked", "unknown"):
+            self.assertFalse(botctl.is_enabled_state(state), state)
+
     def test_short_name_removes_only_known_prefix(self):
         self.assertEqual(botctl.short_name("bot-mail.service"), "mail")
         self.assertEqual(botctl.short_name("bot_mail.service"), "mail")
