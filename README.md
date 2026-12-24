@@ -23,8 +23,8 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 | Просмотр логов | `L` | Последние 300 строк из journalctl |
 | Описание бота | `I` | Редактор заметок (Markdown, `/etc/mybots/notes/`) |
 | Создать нового бота | `N` | Пошаговый мастер с генерацией unit-файла |
-| Adopt существующего | `A` | Взять любой systemd-сервис и превратить в `bot-*` |
-| Удалить бота | `X` / `Del` | Остановка, отключение, удаление unit-файла |
+| Adopt существующего | `A` | Взять systemd-сервис, создать bot-unit; при ошибке запуска выполнить откат |
+| Удалить бота | `X` / `Del` | Резервная копия unit-файла, затем остановка и удаление |
 | Обновить список | `R` | Перечитать сервисы из systemd |
 | CLI-отчёт | `--report` | Цветной статус для SSH/скриптов |
 
@@ -39,10 +39,10 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 ```bash
 # Клонировать репозиторий
 git clone https://github.com/Stexible/bot-control.git
-cd Bot-Control
+cd bot-control
 
 # (Опционально) Создать симлинк для удобства
-sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctl
+sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctrl
 ```
 
 ## Использование
@@ -51,7 +51,7 @@ sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctl
 # TUI-менеджер (нужен root)
 sudo python3 BOTS/botctl.py
 # или через симлинк:
-sudo botctl
+sudo botctrl
 
 # CLI-отчёт (работает без root)
 python3 BOTS/botctl.py --report
@@ -117,7 +117,7 @@ Bot-Control/
 
 ## Как это работает
 
-`botctl.py` управляет systemd-сервисами с префиксом `bot-` (например, `bot-telegram.service`). Все сервисы группируются в `bots.target`. Заметки для каждого бота хранятся в `/etc/mybots/notes/<имя>.md`.
+`botctl.py` управляет systemd-сервисами с префиксами `bot-`, `bot_` и `bot.` (например, `bot-telegram.service`, `bot_mailer.service`, `bot.backup.service`). Все сервисы группируются в `bots.target`. Заметки для каждого бота хранятся в `/etc/mybots/notes/<имя>.md`; заметки для `bot_` и `bot.` используют полное имя unit, чтобы не конфликтовать с `bot-`.
 
 ---
 
@@ -146,8 +146,8 @@ A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd servic
 | View logs | `L` | Last 300 lines from journalctl |
 | Bot description | `I` | Markdown notes editor (`/etc/mybots/notes/`) |
 | Create new bot | `N` | Step-by-step wizard with unit file generation |
-| Adopt existing | `A` | Take any systemd service and turn it into a `bot-*` service |
-| Delete bot | `X` / `Del` | Stop, disable, and remove unit file |
+| Adopt existing | `A` | Create a bot unit from a systemd service; roll back if startup fails |
+| Delete bot | `X` / `Del` | Back up unit file, then stop and remove it |
 | Refresh list | `R` | Re-read services from systemd |
 | CLI report | `--report` | Colored status for SSH / scripts |
 
@@ -161,7 +161,7 @@ A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd servic
 
 ```bash
 git clone https://github.com/Stexible/bot-control.git
-cd Bot-Control
+cd bot-control
 
 # (Optional) Create a symlink for convenience
 sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctl
