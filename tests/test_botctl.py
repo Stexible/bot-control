@@ -56,8 +56,12 @@ class BotCtlHelpersTest(unittest.TestCase):
 
     def test_aliases_are_saved_atomically_in_separate_metadata_file(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with patch.object(botctl, "NOTES_DIR", tmp), \\
-                 patch.object(botctl, "ALIASES_FILE", str(pathlib.Path(tmp) / "aliases.json")):
+            with patch.object(botctl, "NOTES_DIR", tmp):
+                with patch.object(botctl, "ALIASES_FILE", str(pathlib.Path(tmp) / "aliases.json")):
+                    botctl.write_aliases("bot-mail.service", ["mailer", "почта"])
+                    self.assertEqual(botctl.read_aliases("bot-mail.service"), ["mailer", "почта"])
+                    botctl.write_aliases("bot-mail.service", [])
+                    self.assertEqual(botctl.read_aliases("bot-mail.service"), [])
                 botctl.write_aliases("bot-mail.service", ["mailer", "почта"])
                 self.assertEqual(botctl.read_aliases("bot-mail.service"), ["mailer", "почта"])
                 botctl.write_aliases("bot-mail.service", [])
