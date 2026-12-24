@@ -31,7 +31,7 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 | Поиск в списках | Ввод текста | Живая фильтрация в окнах выбора; Ctrl+U очищает строку поиска |
 | Обновить список | `R` | Перечитать сервисы из systemd |
 | Справка | `F1` / `?` | Открыть адаптивную подсказку по клавишам |
-| Нижняя панель | `F1`–`F12` | Кнопки можно нажимать клавишами или мышью; клик по строке выбирает службу |\n| Выход | `F12` / `Q` | Завершить работу |\n| CLI-отчёт | `--report` | Цветной статус для SSH/скриптов |
+| Нижняя панель | `F1`–`F12` | Кнопки можно нажимать F-клавишами или мышью; клик выбирает службу, двойной клик запускает/останавливает её; колесо прокручивает список |\n| Выход | `F12` / `Q` | Завершить работу |\n| CLI-отчёт | `--report` | Цветной статус для SSH/скриптов |
 
 ### Файловый диалог при создании бота
 
@@ -172,7 +172,7 @@ A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd servic
 | Search / filter | `F8` / `/` | Filter by name, unit file, description, and state; `F` clears it |
 | Search in pickers | Type to filter | Live filtering in selection dialogs; Ctrl+U clears the query |
 | Refresh list | `R` | Re-read services from systemd |
-| Function bar | `F1`–`F12` | Buttons work with function keys or mouse; clicking a row selects the service |\n| Exit | `F12` / `Q` | Quit the manager |\n| Keyboard help | `F1` / `?` | Open the adaptive shortcut reference |
+| Function bar | `F1`–`F12` | Buttons work with function keys or mouse; click selects a service, double-click toggles it, and the wheel scrolls the list |\n| Exit | `F12` / `Q` | Quit the manager |\n| Keyboard help | `F1` / `?` | Open the adaptive shortcut reference |
 | CLI report | `--report` | Colored status for SSH / scripts |
 
 ### File picker in the bot creation wizard
