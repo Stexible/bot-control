@@ -643,19 +643,48 @@ def action_edit_description(stdscr, unit):
         write_note(unit, new_text)
 
 
+def systemd_quote_arg(value):
+    """Экранирует один аргумент systemd ExecStart; shell здесь не используется."""
+    value = str(value).replace("%", "%%").replace("$", "$")
+    value = value.replace("\\", "\\\\").replace('"', '\\"')
+    return '"' + value + '"'
+
+
 def action_new_bot(stdscr):
     name = prompt_line(stdscr, "Короткое имя бота (без bot- и .service)")
     if not name:
         return
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]*", name):
+        message_box(stdscr, "Допустимы латинские буквы, цифры, точка, _, @ и дефис.", "Некорректное имя")
+        return
+
     unit = f"{PREFIX}{name}.service"
-    if os.path.exists(os.path.join(UNIT_DIR, unit)):
+    path = os.path.join(UNIT_DIR, unit)
+    if os.path.exists(path):
         message_box(stdscr, f"{unit} уже существует.", "Ошибка")
         return
+
     desc = prompt_line(stdscr, "Краткое описание (Description=)")
-    script = prompt_line(stdscr, "Путь к скрипту бота (ExecStart python-скрипт)")
+    script = prompt_line(stdscr, "Абсолютный путь к скрипту бота")
     workdir = prompt_line(stdscr, "Рабочая директория", os.path.dirname(script) or "/")
     user = prompt_line(stdscr, "Пользователь для запуска", os.environ.get("SUDO_USER", "root"))
     python_bin = prompt_line(stdscr, "Путь к python-интерпретатору", "/usr/bin/python3")
+
+    if not desc or any(c in desc for c in "\\r\\n"):
+        message_box(stdscr, "Описание не должно быть пустым или содержать переносы строк.", "Ошибка")
+        return
+    if not os.path.isabs(script) or not os.path.isfile(script):
+        message_box(stdscr, "Скрипт не найден. Нужен существующий абсолютный путь.", "Ошибка")
+        return
+    if not os.path.isabs(workdir) or not os.path.isdir(workdir):
+        message_box(stdscr, "Рабочая директория не найдена.", "Ошибка")
+        return
+    if not os.path.isabs(python_bin) or not os.path.isfile(python_bin):
+        message_box(stdscr, "Интерпретатор не найден.", "Ошибка")
+        return
+    if not user or any(c.isspace() for c in user):
+        message_box(stdscr, "Укажите корректное имя пользователя Linux.", "Ошибка")
+        return
 
     unit_content = (
         "[Unit]\n"
@@ -664,8 +693,8 @@ def action_new_bot(stdscr):
         "[Service]\n"
         "Type=simple\n"
         f"User={user}\n"
-        f"WorkingDirectory={workdir}\n"
-        f"ExecStart={python_bin} {script}\n"
+        f"WorkingDirectory={systemd_quote_arg(workdir)}\n"
+        f"ExecStart={systemd_quote_arg(python_bin)} {systemd_quote_arg(script)}\n"
         "Restart=on-failure\n"
         "RestartSec=5\n\n"
         "[Install]\n"
@@ -673,21 +702,48 @@ def action_new_bot(stdscr):
     )
 
     def create_unit():
-        with open(os.path.join(UNIT_DIR, unit), "w") as f:
-            f.write(unit_content)
-        systemctl("daemon-reload")
-        write_note(unit, f"# {name}\n\nОписание: {desc}\nСкрипт: {script}\nСоздан: {datetime.now():%Y-%m-%d}\n")
+        try:
+            with open(path, "x", encoding="utf-8") as f:
+                f.write(unit_content)
+            result = run(["systemd-analyze", "verify", path])
+            if result.returncode != 0:
+                raise RuntimeError("Проверка systemd unit не пройдена:\\n" + result.stderr.strip())
+            result = systemctl("daemon-reload")
+            if result.returncode != 0:
+                raise RuntimeError("daemon-reload: " + result.stderr.strip())
+            write_note(unit, f"# {name}\n\nОписание: {desc}\nСкрипт: {script}\nСоздан: {datetime.now():%Y-%m-%d}\n")
+        except Exception:
+            if os.path.exists(path):
+                os.remove(path)
+                systemctl("daemon-reload")
+            raise
 
-    run_with_progress(stdscr, f"Создаю {unit}...", create_unit)
+    try:
+        run_with_progress(stdscr, f"Создаю {unit}...", create_unit)
+    except Exception as exc:
+        message_box(stdscr, str(exc), "Не удалось создать сервис")
+        return
 
     if confirm(stdscr, f"Юнит {unit} создан. Включить автозапуск и запустить сейчас?", "Новый бот"):
         def enable_and_start():
-            systemctl("enable", unit)
-            systemctl("start", unit)
+            result = systemctl("enable", unit)
+            if result.returncode != 0:
+                raise RuntimeError("enable: " + result.stderr.strip())
+            result = systemctl("start", unit)
+            if result.returncode != 0:
+                raise RuntimeError("start: " + result.stderr.strip())
 
-        run_with_progress(stdscr, f"Запускаю {unit}...", enable_and_start)
-        wait_for_active_state(stdscr, unit, timeout=3.0)
-    message_box(stdscr, f"{unit} готов.", "Готово")
+        try:
+            run_with_progress(stdscr, f"Запускаю {unit}...", enable_and_start)
+            state = wait_for_active_state(stdscr, unit, timeout=3.0)
+            if state != "active":
+                message_box(stdscr, f"{unit} создан и включён, но не стал active (state={state}). Посмотрите журнал клавишей L.", "Сервис не запустился")
+                return
+        except Exception as exc:
+            message_box(stdscr, f"{unit} создан, но запуск не удался:\\n{exc}", "Ошибка запуска")
+            return
+
+    message_box(stdscr, f"{unit} создан.", "Готово")
 
 
 def action_adopt(stdscr):
