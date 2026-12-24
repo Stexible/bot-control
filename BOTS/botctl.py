@@ -649,7 +649,7 @@ def action_toggle_active(stdscr, unit):
 
 def action_toggle_enabled(stdscr, unit):
     state = get_enabled_state(unit)
-    verb = "disable" if state == "enabled" else "enable"
+    verb = "disable" if is_enabled_state(state) else "enable"
     verb_ru = "Отключаю автозапуск" if verb == "disable" else "Включаю автозапуск"
     result = run_with_progress(stdscr, f"{verb_ru} {unit}...", systemctl, verb, unit)
     if result.returncode != 0:
