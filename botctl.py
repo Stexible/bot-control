@@ -284,7 +284,7 @@ def draw_function_bar(stdscr):
 
 def refresh_modal(win, stdscr):
     """Обновляет модальное окно, затем возвращает нижнюю панель поверх него."""
-    win.refresh()
+        win.refresh()
     if stdscr is not None:
         draw_function_bar(stdscr)
 
@@ -404,7 +404,7 @@ def run_with_progress(stdscr, message, fn, *args, **kwargs):
         except curses.error:
             pass
         win.box()
-        win.refresh()
+        refresh_modal(win, stdscr)
         curses.napms(90)
         i += 1
     thread.join()
@@ -442,7 +442,7 @@ def confirm(stdscr, text, title="Подтвердите"):
     for i, line in enumerate(lines):
         win.addstr(1 + i, 2, line)
     win.addstr(height - 2, 2, "[y] Да    [n/Esc] Нет", curses.A_BOLD)
-    win.refresh()
+    refresh_modal(win, stdscr)
     while True:
         ch = win.getch()
         if ch == curses.KEY_MOUSE:
@@ -516,7 +516,7 @@ def show_help(stdscr):
                 win.addstr(y, 3 + key_width, description[:width - key_width - 6])
         footer = "↑/↓ прокрутка   PgUp/PgDn страница   Q/Esc закрыть"
         win.addstr(height - 2, 2, footer[:width - 4], curses.A_DIM)
-        win.refresh()
+        refresh_modal(win, stdscr)
         ch = win.getch()
         if ch in (ord("q"), ord("Q"), 27, curses.KEY_F1):
             return
@@ -550,7 +550,7 @@ def _read_text_field(win, y, x, maxlen, initial="", stdscr=None):
         except curses.error:
             pass
         win.move(y, x + min(pos, maxlen))
-        win.refresh()
+        refresh_modal(win, stdscr)
         try:
             ch = win.get_wch()
         except curses.error:
@@ -595,7 +595,7 @@ def prompt_line(stdscr, title, initial=""):
     height, width = 5, 60
     win = centered_win(stdscr, height, width, title)
     win.addstr(2, 2, "> ")
-    win.refresh()
+    refresh_modal(win, stdscr)
     result = _read_text_field(win, 2, 4, width - 6, initial, stdscr)
     return (result if result is not None else initial).strip()
 
@@ -641,7 +641,7 @@ def edit_multiline(stdscr, title, initial_text=""):
             win.move(screen_y, screen_x)
         except curses.error:
             pass
-        win.refresh()
+        refresh_modal(win, stdscr)
 
         try:
             ch = win.get_wch()
@@ -786,7 +786,7 @@ def select_from_list(stdscr, title, items):
             win.addstr(3, 3, "Совпадений нет — измените фильтр.", curses.color_pair(COLOR_INACTIVE))
         count = f"{len(filtered)} из {len(items)}"
         win.addstr(height - 2, 2, f"{count}   ↑/↓ выбор  Enter подтвердить  Esc назад", curses.A_DIM)
-        win.refresh()
+        refresh_modal(win, stdscr)
 
         try:
             ch = win.get_wch()
@@ -920,7 +920,7 @@ def browse_path(stdscr, title, start_path="/", select_directory=False):
                 win.addstr(y, 2, text, attr)
         footer = "Enter открыть/выбрать  Backspace вверх  H скрытые  / путь  S этот каталог  Esc отмена"
         win.addstr(height - 2, 2, footer[:width - 4], curses.A_DIM)
-        win.refresh()
+        refresh_modal(win, stdscr)
 
         ch = win.getch()
         if ch == curses.KEY_MOUSE:
@@ -1187,7 +1187,7 @@ def show_details(stdscr, unit):
         win.hline(height - 3, 1, curses.ACS_HLINE, width - 2)
         footer = f"{top + 1 if entries else 0}–{min(top + visible, len(entries))} / {len(entries)}   ↑/↓ прокрутка   PgUp/PgDn страница   Q/Esc назад"
         win.addstr(height - 2, 2, footer[:width - 4], curses.A_DIM)
-        win.refresh()
+        refresh_modal(win, stdscr)
         ch = win.getch()
         if ch == curses.KEY_MOUSE:
             event = mouse_event(win)
@@ -1306,7 +1306,7 @@ def action_edit_aliases(stdscr, unit):
     win.addstr(3, 2, "и не создают новые службы. Несколько имён разделяйте запятыми:")
     win.addstr(4, 2, "например: почта, mail, mailer")
     win.addstr(6, 2, "Enter — сохранить · пустая строка — удалить · Esc — отмена", curses.A_DIM)
-    win.refresh()
+    refresh_modal(win, stdscr)
     raw = _read_text_field(win, 5, 4, width - 6, ", ".join(current), stdscr)
     if raw is None:
         return
