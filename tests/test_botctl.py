@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("botctl", ROOT / "BOTS" / "botctl.py")
+SPEC = importlib.util.spec_from_file_location("botctl", ROOT / "botctl.py")
 botctl = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(botctl)
 

@@ -61,20 +61,20 @@ git clone https://github.com/Stexible/bot-control.git
 cd bot-control
 
 # (Опционально) Создать симлинк для удобства
-sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctrl
+sudo ln -s "$(pwd)/botctl.py" /usr/local/bin/botctrl
 ```
 
 ## Использование
 
 ```bash
 # TUI-менеджер (нужен root)
-sudo python3 BOTS/botctl.py
+sudo python3 botctl.py
 # или через симлинк:
 sudo botctrl
 
 # CLI-отчёт (работает без root)
-python3 BOTS/botctl.py --report
-python3 BOTS/botctl.py --report --no-color
+python3 botctl.py --report
+python3 botctl.py --report --no-color
 
 # Загрузочное меню (при входе на TTY1 без $DISPLAY)
 ./start_choice.sh
@@ -128,10 +128,9 @@ python3 BOTS/botctl.py --report --no-color
 
 ```
 Bot-Control/
+├── botctl.py             # TUI + CLI менеджер (Python 3)
 ├── start_choice.sh       # Загрузочное меню (Bash)
-├── README.md
-└── BOTS/
-    └── botctl.py         # TUI + CLI менеджер (Python 3)
+└── README.md
 ```
 
 ## Как это работает
@@ -202,20 +201,20 @@ git clone https://github.com/Stexible/bot-control.git
 cd bot-control
 
 # (Optional) Create a symlink for convenience
-sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctrl
+sudo ln -s "$(pwd)/botctl.py" /usr/local/bin/botctrl
 ```
 
 ## Usage
 
 ```bash
 # TUI manager (requires root)
-sudo python3 BOTS/botctl.py
+sudo python3 botctl.py
 # or via symlink:
 sudo botctrl
 
 # CLI status report (works without root)
-python3 BOTS/botctl.py --report
-python3 BOTS/botctl.py --report --no-color
+python3 botctl.py --report
+python3 botctl.py --report --no-color
 
 # Boot menu (on TTY1 with no $DISPLAY)
 ./start_choice.sh
