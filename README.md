@@ -268,10 +268,9 @@ You can enable or disable this menu individually for any user on the system.
 
 ```
 Bot-Control/
+├── botctl.py             # TUI + CLI manager (Python 3)
 ├── start_choice.sh       # Boot menu (Bash)
-├── README.md
-└── BOTS/
-    └── botctl.py         # TUI + CLI manager (Python 3)
+└── README.md
 ```
 
 ## How it works
