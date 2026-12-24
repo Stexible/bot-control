@@ -1433,7 +1433,7 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
 
     footer_y = max_y - 3
     stdscr.hline(footer_y, 1, curses.ACS_HLINE, max_x - 2)
-    footer1 = " ENTER Старт/Стоп   P Перезапуск   D Детали   L Журнал   E Автозапуск"
+    footer1 = " ENTER Старт/Стоп   P Перезапуск   D Детали   L Журнал   E Автозапуск   I Заметка"
     footer2 = " / Поиск   N Новый   A Усыновить   X Удалить   R Обновить   Q Выход "
     stdscr.addstr(max_y - 2, 2, footer1[:max_x - 4], curses.A_REVERSE)
     stdscr.addstr(max_y - 1, 2, footer2[:max_x - 4], curses.A_REVERSE)
@@ -1470,6 +1470,9 @@ def main(stdscr):
 
         if ch in (ord("q"), ord("Q")):
             break
+
+        elif ch in (curses.KEY_F1, ord("?")):
+            show_help(stdscr)
 
         elif ch in (curses.KEY_UP, ord("k")):
             selected = max(0, selected - 1)
