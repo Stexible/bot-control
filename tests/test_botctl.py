@@ -50,7 +50,7 @@ class BotCtlHelpersTest(unittest.TestCase):
     def test_alias_parser_deduplicates_and_rejects_control_chars(self):
         self.assertEqual(botctl.parse_aliases("mailer, Почта, mailer"), ["mailer", "Почта"])
         with self.assertRaises(ValueError):
-            botctl.parse_aliases("valid, bad\\nname")
+            botctl.parse_aliases("valid, bad\nname")
         with self.assertRaises(ValueError):
             botctl.parse_aliases("x" * 41)
 
@@ -62,10 +62,6 @@ class BotCtlHelpersTest(unittest.TestCase):
                     self.assertEqual(botctl.read_aliases("bot-mail.service"), ["mailer", "почта"])
                     botctl.write_aliases("bot-mail.service", [])
                     self.assertEqual(botctl.read_aliases("bot-mail.service"), [])
-                botctl.write_aliases("bot-mail.service", ["mailer", "почта"])
-                self.assertEqual(botctl.read_aliases("bot-mail.service"), ["mailer", "почта"])
-                botctl.write_aliases("bot-mail.service", [])
-                self.assertEqual(botctl.read_aliases("bot-mail.service"), [])
 
     def test_live_selector_filters_by_substring_case_insensitively(self):
         items = ["ssh.service", "cron.service", "seabattle.service", "bot-mail.service"]
