@@ -25,6 +25,7 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 | Создать нового бота | `N` | Пошаговый мастер с генерацией unit-файла |
 | Adopt существующего | `A` | Взять systemd-сервис, создать bot-unit; при ошибке запуска выполнить откат |
 | Удалить бота | `X` / `Del` | Резервная копия unit-файла, затем остановка и удаление |
+| Поиск / фильтр | `/` / `F` | Фильтр по имени, unit-файлу, описанию и состоянию; F сбрасывает |
 | Обновить список | `R` | Перечитать сервисы из systemd |
 | CLI-отчёт | `--report` | Цветной статус для SSH/скриптов |
 
@@ -148,6 +149,7 @@ A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd servic
 | Create new bot | `N` | Step-by-step wizard with unit file generation |
 | Adopt existing | `A` | Create a bot unit from a systemd service; roll back if startup fails |
 | Delete bot | `X` / `Del` | Back up unit file, then stop and remove it |
+| Search / filter | `/` / `F` | Filter by name, unit file, description, and state; F clears it |
 | Refresh list | `R` | Re-read services from systemd |
 | CLI report | `--report` | Colored status for SSH / scripts |
 
@@ -164,7 +166,7 @@ git clone https://github.com/Stexible/bot-control.git
 cd bot-control
 
 # (Optional) Create a symlink for convenience
-sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctl
+sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctrl
 ```
 
 ## Usage
@@ -173,7 +175,7 @@ sudo ln -s "$(pwd)/BOTS/botctl.py" /usr/local/bin/botctl
 # TUI manager (requires root)
 sudo python3 BOTS/botctl.py
 # or via symlink:
-sudo botctl
+sudo botctrl
 
 # CLI status report (works without root)
 python3 BOTS/botctl.py --report
@@ -239,7 +241,7 @@ Bot-Control/
 
 ## How it works
 
-`botctl.py` manages systemd services with the `bot-` prefix (e.g., `bot-telegram.service`). All services are grouped under `bots.target`. Notes for each bot are stored in `/etc/mybots/notes/<name>.md`.
+`botctl.py` manages systemd services with the `bot-`, `bot_`, and `bot.` prefixes (e.g. `bot-telegram.service`, `bot_mailer.service`, `bot.backup.service`). All services are grouped under `bots.target`. Notes for legacy `bot-` units keep their existing `<name>.md` paths; `bot_` and `bot.` units use their full unit stem to avoid collisions.
 
 ## License
 
