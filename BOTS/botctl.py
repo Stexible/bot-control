@@ -1222,7 +1222,7 @@ def filter_rows(rows, query):
 
 
 def draw_table(stdscr, rows, selected, top, filter_query=""):
-    """Основной экран в стиле компактного dashboard TUI."""
+    """Dashboard: таблица слева и контекст выбранной службы справа на широких экранах."""
     max_y, max_x = stdscr.getmaxyx()
     stdscr.erase()
     if max_y < 12 or max_x < 50:
@@ -1230,6 +1230,8 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
         stdscr.refresh()
         return top
 
+    wide = max_x >= 100
+    split_x = int(max_x * 0.58) if wide else max_x - 1
     stdscr.box()
     title = " BOT-CONTROL  /  SYSTEMD DASHBOARD "
     stdscr.addstr(1, 2, title[:max_x - 5], curses.color_pair(COLOR_HEADER) | curses.A_BOLD)
@@ -1238,21 +1240,30 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
 
     active_count = sum(1 for r in rows if r["active"] == "active")
     failed_count = sum(1 for r in rows if r["active"] == "failed")
-    total_count = len(rows)
-    summary = f" СЕРВИСЫ  {total_count}    РАБОТАЮТ  {active_count}    ОШИБКИ  {failed_count} "
+    summary = f" СЕРВИСЫ {len(rows)}   РАБОТАЮТ {active_count}   ОШИБКИ {failed_count} "
     stdscr.addstr(2, 2, summary[:max_x - 4], curses.A_BOLD)
-    filter_label = f"⌕  ФИЛЬТР: {filter_query}" if filter_query else "⌕  ФИЛЬТР: нет   (/ начать поиск · F сбросить)"
-    stdscr.addstr(3, 2, filter_label[:max_x - 4], curses.color_pair(COLOR_ENABLED) if filter_query else curses.A_DIM)
+    filter_label = f"⌕ ФИЛЬТР: {filter_query}" if filter_query else "⌕ ФИЛЬТР: нет   (/ поиск · F сбросить)"
+    stdscr.addstr(3, 2, filter_label[:max_x - 4],
+                  curses.color_pair(COLOR_ENABLED) if filter_query else curses.A_DIM)
     stdscr.hline(4, 1, curses.ACS_HLINE, max_x - 2)
 
-    col_name = 18
-    col_active = 13
-    col_enabled = 14
-    col_desc = max(8, max_x - col_name - col_active - col_enabled - 10)
-    header = f" {'ИМЯ':<{col_name}} {'СОСТОЯНИЕ':<{col_active}} {'АВТОЗАПУСК':<{col_enabled}} ОПИСАНИЕ"
-    stdscr.addstr(5, 2, header[:max_x - 4], curses.A_BOLD | curses.A_UNDERLINE)
+    if wide:
+        stdscr.vline(5, split_x, curses.ACS_VLINE, max_y - 9)
+        list_width = split_x - 4
+        name_w = min(24, max(12, list_width // 3))
+        state_w = 12
+        enabled_w = 11
+        stdscr.addstr(5, 2, " СЛУЖБА", curses.A_BOLD | curses.A_UNDERLINE)
+        stdscr.addstr(5, 2 + name_w + 1, "СОСТОЯНИЕ", curses.A_BOLD | curses.A_UNDERLINE)
+        stdscr.addstr(5, 2 + name_w + state_w + 2, "АВТО", curses.A_BOLD | curses.A_UNDERLINE)
+    else:
+        name_w, state_w, enabled_w = 18, 13, 14
+        desc_w = max(8, max_x - name_w - state_w - enabled_w - 10)
+        header = f" {'ИМЯ':<{name_w}} {'СОСТОЯНИЕ':<{state_w}} {'АВТОЗАПУСК':<{enabled_w}} ОПИСАНИЕ"
+        stdscr.addstr(5, 2, header[:max_x - 4], curses.A_BOLD | curses.A_UNDERLINE)
 
     visible_rows = max(1, max_y - 10)
+    selected = min(selected, max(0, len(rows) - 1))
     if selected < top:
         top = selected
     elif selected >= top + visible_rows:
@@ -1270,20 +1281,67 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
                 break
             r = rows[i]
             y = 6 + row_i
-            active_attr = curses.color_pair(
-                COLOR_ACTIVE if r["active"] == "active"
-                else COLOR_FAILED if r["active"] == "failed"
-                else COLOR_INACTIVE
+            selected_row = i == selected
+            line_attr = curses.color_pair(COLOR_SELECTED) | curses.A_BOLD if selected_row else curses.A_NORMAL
+            active_color = COLOR_ACTIVE if r["active"] == "active" else (
+                COLOR_FAILED if r["active"] == "failed" else COLOR_INACTIVE
             )
-            enabled_attr = curses.color_pair(COLOR_ENABLED) if is_enabled_state(r["enabled"]) else curses.A_DIM
-            line_attr = curses.color_pair(COLOR_SELECTED) | curses.A_BOLD if i == selected else curses.A_NORMAL
-            stdscr.addstr(y, 2, " " * (max_x - 4), line_attr)
-            stdscr.addstr(y, 3, f"{r['name']:<{col_name}}"[:col_name], line_attr)
-            stdscr.addstr(y, col_name + 4, f"{r['active']:<{col_active}}"[:col_active],
-                          line_attr if i == selected else active_attr)
-            stdscr.addstr(y, col_name + col_active + 5, f"{r['enabled']:<{col_enabled}}"[:col_enabled],
-                          line_attr if i == selected else enabled_attr)
-            stdscr.addstr(y, col_name + col_active + col_enabled + 6, (r["desc"] or "")[:col_desc], line_attr)
+            enabled_color = COLOR_ENABLED if is_enabled_state(r["enabled"]) else COLOR_DIM
+            stdscr.addstr(y, 2, " " * (split_x - 4 if wide else max_x - 4), line_attr)
+            stdscr.addstr(y, 3, r["name"][:name_w].ljust(name_w), line_attr)
+            state_x = 2 + name_w + 1 if wide else 2 + name_w + 2
+            stdscr.addstr(y, state_x, r["active"][:state_w].ljust(state_w),
+                          line_attr if selected_row else curses.color_pair(active_color))
+            if wide:
+                enabled_x = state_x + state_w + 1
+                stdscr.addstr(y, enabled_x, ("ON" if is_enabled_state(r["enabled"]) else "OFF").ljust(enabled_w),
+                              line_attr if selected_row else curses.color_pair(enabled_color))
+            else:
+                enabled_x = state_x + state_w + 1
+                stdscr.addstr(y, enabled_x, r["enabled"][:enabled_w].ljust(enabled_w),
+                              line_attr if selected_row else curses.color_pair(enabled_color))
+                desc_x = enabled_x + enabled_w + 1
+                stdscr.addstr(y, desc_x, (r["desc"] or "")[:desc_w], line_attr)
+
+    if wide:
+        panel_x = split_x + 2
+        panel_w = max_x - panel_x - 3
+        panel_title = " ВЫБРАННАЯ СЛУЖБА "
+        stdscr.addstr(5, panel_x, panel_title[:panel_w], curses.A_BOLD | curses.A_UNDERLINE)
+        if rows:
+            current = rows[selected]
+            state = current["active"]
+            state_color = COLOR_ACTIVE if state == "active" else (
+                COLOR_FAILED if state == "failed" else COLOR_INACTIVE
+            )
+            details = [
+                ("ИМЯ", current["name"]),
+                ("UNIT", current["unit"]),
+                ("СОСТОЯНИЕ", state.upper()),
+                ("АВТОЗАПУСК", current["enabled"]),
+                ("ОПИСАНИЕ", current["desc"] or "Нет описания"),
+            ]
+            y = 7
+            for label, value in details:
+                if y >= max_y - 5:
+                    break
+                stdscr.addstr(y, panel_x, label, curses.A_DIM)
+                y += 1
+                if y >= max_y - 5:
+                    break
+                attr = curses.color_pair(state_color) | curses.A_BOLD if label == "СОСТОЯНИЕ" else curses.A_BOLD
+                text_value = str(value)
+                chunks = textwrap.wrap(text_value, max(8, panel_w - 2)) or [""]
+                for chunk in chunks:
+                    if y >= max_y - 5:
+                        break
+                    stdscr.addstr(y, panel_x, chunk[:panel_w], attr)
+                    y += 1
+                y += 1
+            if y < max_y - 4:
+                stdscr.addstr(y, panel_x, "D — подробные свойства", curses.A_DIM)
+        else:
+            stdscr.addstr(8, panel_x, "Нет выбранной службы.", curses.A_DIM)
 
     footer_y = max_y - 3
     stdscr.hline(footer_y, 1, curses.ACS_HLINE, max_x - 2)
