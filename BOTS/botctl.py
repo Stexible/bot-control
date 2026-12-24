@@ -561,6 +561,76 @@ def show_logs(stdscr, unit):
 # Действия
 # ---------------------------------------------------------------------------
 
+def show_details(stdscr, unit):
+    properties = (
+        "Description", "ActiveState", "SubState", "UnitFileState",
+        "FragmentPath", "User", "Group", "WorkingDirectory",
+        "MainPID", "NRestarts", "MemoryCurrent", "ActiveEnterTimestamp",
+        "Result", "ExecMainCode", "ExecMainStatus",
+    )
+    args = ["show", unit, "--no-pager"]
+    for prop in properties:
+        args.extend(["-p", prop])
+    result = systemctl(*args)
+    values = {}
+    for line in result.stdout.splitlines():
+        key, sep, value = line.partition("=")
+        if sep:
+            values[key] = value.strip()
+
+    labels = (
+        ("Description", "Описание"),
+        ("ActiveState", "Состояние"),
+        ("SubState", "Подсостояние"),
+        ("UnitFileState", "Автозапуск"),
+        ("FragmentPath", "Файл unit"),
+        ("User", "Пользователь"),
+        ("Group", "Группа"),
+        ("WorkingDirectory", "Рабочая папка"),
+        ("MainPID", "PID"),
+        ("NRestarts", "Перезапуски"),
+        ("MemoryCurrent", "Память"),
+        ("ActiveEnterTimestamp", "Последний запуск"),
+        ("Result", "Результат"),
+        ("ExecMainCode", "Код завершения"),
+        ("ExecMainStatus", "Статус завершения"),
+    )
+    lines = [f"Сведения о {unit}", ""]
+    if result.returncode != 0:
+        lines.append("Не удалось получить свойства systemd:")
+        lines.append(result.stderr.strip())
+    else:
+        for key, label in labels:
+            value = values.get(key, "") or "—"
+            if key == "MemoryCurrent" and value.isdigit():
+                value = f"{int(value) / (1024 * 1024):.1f} MiB"
+            lines.append(f"{label}: {value}")
+    lines.extend(["", "↑/↓ прокрутка  PgUp/PgDn страница  Q/Esc назад"])
+
+    max_y, max_x = stdscr.getmaxyx()
+    pad = curses.newpad(max(len(lines) + 1, max_y), max_x)
+    for i, line in enumerate(lines):
+        try:
+            pad.addstr(i, 0, line[:max_x - 1])
+        except curses.error:
+            pass
+    top = 0
+    while True:
+        stdscr.erase()
+        pad.refresh(top, 0, 0, 0, max_y - 2, max_x - 1)
+        ch = stdscr.getch()
+        if ch in (ord("q"), ord("Q"), 27):
+            return
+        if ch == curses.KEY_UP:
+            top = max(0, top - 1)
+        elif ch == curses.KEY_DOWN:
+            top = min(max(0, len(lines) - (max_y - 2)), top + 1)
+        elif ch == curses.KEY_NPAGE:
+            top = min(max(0, len(lines) - (max_y - 2)), top + (max_y - 2))
+        elif ch == curses.KEY_PPAGE:
+            top = max(0, top - (max_y - 2))
+
+
 def action_toggle_active(stdscr, unit):
     state = get_active_state(unit)
     verb = "stop" if state == "active" else "start"
@@ -996,7 +1066,7 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
                           line_attr if i == selected else enabled_attr)
             stdscr.addstr(y, col_name + col_active + col_enabled + 3, desc_s, line_attr)
 
-    footer1 = "[Enter/Space] Вкл/Выкл  [E] Автозапуск  [I] Описание  [L] Логи"
+    footer1 = "[Enter/Space] Старт/Стоп  [E] Автозапуск  [D] Детали  [I] Заметка  [L] Логи"
     footer2 = "[/] Фильтр  [F] Сброс  [N] Новый  [A] Усыновить  [X] Удалить  [R] Обновить  [Q] Выход"
     stdscr.addstr(max_y - 2, 0, footer1[:max_x - 1], curses.A_REVERSE)
     stdscr.addstr(max_y - 1, 0, footer2[:max_x - 1], curses.A_REVERSE)
@@ -1099,6 +1169,8 @@ def main(stdscr):
                     selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Редактирование заметок требует запуска через sudo.", "Только чтение")
+            elif ch in (ord("d"), ord("D")):
+                show_details(stdscr, unit)
             elif ch in (ord("l"), ord("L")):
                 show_logs(stdscr, unit)
             elif ch in (curses.KEY_DC, ord("x"), ord("X")):
