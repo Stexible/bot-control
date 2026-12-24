@@ -588,7 +588,7 @@ def action_remove(stdscr, unit):
         message_box(stdscr, f"Отказ: {unit} не является bot-сервисом.", "Защита")
         return
     if not confirm(stdscr,
-                   f"Удалить сервис {unit} полностью?\\n"
+                   f"Удалить сервис {unit} полностью?\n"
                    "Unit-файл будет сохранён в резервную копию. Состояние сервиса при ошибке будет восстановлено.",
                    "Удаление сервиса"):
         return
@@ -634,9 +634,9 @@ def action_remove(stdscr, unit):
     try:
         backup_path = run_with_progress(stdscr, f"Удаляю {unit}...", do_remove)
     except Exception as exc:
-        message_box(stdscr, f"{exc}\\n\\nВыполнена попытка вернуть исходный unit и его состояние.", "Удаление не завершено")
+        message_box(stdscr, f"{exc}\n\nВыполнена попытка вернуть исходный unit и его состояние.", "Удаление не завершено")
         return
-    message_box(stdscr, f"{unit} удалён.\\nРезервная копия: {backup_path}", "Готово")
+    message_box(stdscr, f"{unit} удалён.\nРезервная копия: {backup_path}", "Готово")
 
 
 def action_edit_description(stdscr, unit):
@@ -675,7 +675,7 @@ def action_new_bot(stdscr):
     user = prompt_line(stdscr, "Пользователь для запуска", os.environ.get("SUDO_USER", "root"))
     python_bin = prompt_line(stdscr, "Путь к python-интерпретатору", "/usr/bin/python3")
 
-    if not desc or any(c in desc for c in "\\r\\n"):
+    if not desc or "\n" in desc or "\r" in desc:
         message_box(stdscr, "Описание не должно быть пустым или содержать переносы строк.", "Ошибка")
         return
     if not os.path.isabs(script) or not os.path.isfile(script):
@@ -712,7 +712,7 @@ def action_new_bot(stdscr):
                 f.write(unit_content)
             result = run(["systemd-analyze", "verify", path])
             if result.returncode != 0:
-                raise RuntimeError("Проверка systemd unit не пройдена:\\n" + result.stderr.strip())
+                raise RuntimeError("Проверка systemd unit не пройдена:\n" + result.stderr.strip())
             result = systemctl("daemon-reload")
             if result.returncode != 0:
                 raise RuntimeError("daemon-reload: " + result.stderr.strip())
@@ -745,7 +745,7 @@ def action_new_bot(stdscr):
                 message_box(stdscr, f"{unit} создан и включён, но не стал active (state={state}). Посмотрите журнал клавишей L.", "Сервис не запустился")
                 return
         except Exception as exc:
-            message_box(stdscr, f"{unit} создан, но запуск не удался:\\n{exc}", "Ошибка запуска")
+            message_box(stdscr, f"{unit} создан, но запуск не удался:\n{exc}", "Ошибка запуска")
             return
 
     message_box(stdscr, f"{unit} создан.", "Готово")
@@ -860,20 +860,20 @@ def action_adopt(stdscr):
         except Exception as exc:
             rollback_problem = rollback_new_unit()
             if rollback_problem:
-                raise RuntimeError(f"{exc}\\nПроблемы отката: {rollback_problem}") from exc
+                raise RuntimeError(f"{exc}\nПроблемы отката: {rollback_problem}") from exc
             raise
 
     try:
         run_with_progress(stdscr, f"Переношу {old_unit} в {new_unit}...", do_adopt)
     except Exception as exc:
-        message_box(stdscr, f"{exc}\\n\\nИсходный unit сохранён; откат выполнен насколько возможно.", "Усыновление отменено")
+        message_box(stdscr, f"{exc}\n\nИсходный unit сохранён; откат выполнен насколько возможно.", "Усыновление отменено")
         return
 
     state = wait_for_active_state(stdscr, new_unit, f"Проверяю запуск {new_unit}...", timeout=5.0)
     if state != "active":
         rollback_problem = rollback_new_unit()
         detail = f"Откат: {rollback_problem}" if rollback_problem else "Новый unit удалён, исходный сервис восстановлен."
-        message_box(stdscr, f"{new_unit} не запустился (state={state}).\\n{detail}", "Усыновление отменено")
+        message_box(stdscr, f"{new_unit} не запустился (state={state}).\n{detail}", "Усыновление отменено")
         return
 
     write_note(new_unit, f"# {name}\n\nОписание: {desc}\nУсыновлён из: {old_unit}\nДата: {datetime.now():%Y-%m-%d}\n")
@@ -884,8 +884,8 @@ def action_adopt(stdscr):
         if result.returncode != 0:
             old_disable_ok = False
             message_box(stdscr,
-                        f"{new_unit} работает, но автозапуск старого {old_unit} отключить не удалось.\\n"
-                        "Старый unit нельзя удалять автоматически: сначала устраните эту проблему.\\n"
+                        f"{new_unit} работает, но автозапуск старого {old_unit} отключить не удалось.\n"
+                        "Старый unit нельзя удалять автоматически: сначала устраните эту проблему.\n"
                         f"{result.stderr.strip()}",
                         "Нужно внимание")
 
