@@ -1662,8 +1662,26 @@ def main(stdscr):
         if ch == curses.KEY_MOUSE:
             try:
                 _, mx, my, _, state = curses.getmouse()
-                if state & getattr(curses, "BUTTON1_CLICKED", 0):
-                    screen_y, screen_x = stdscr.getmaxyx()
+                screen_y, screen_x = stdscr.getmaxyx()
+                wheel_up = state & (
+                    getattr(curses, "BUTTON4_PRESSED", 0)
+                    | getattr(curses, "BUTTON4_CLICKED", 0)
+                )
+                wheel_down = state & (
+                    getattr(curses, "BUTTON5_PRESSED", 0)
+                    | getattr(curses, "BUTTON5_CLICKED", 0)
+                )
+                if wheel_up or wheel_down:
+                    if rows:
+                        selected = max(0, selected - 3) if wheel_up else min(len(rows) - 1, selected + 3)
+                    continue
+
+                click_mask = (
+                    getattr(curses, "BUTTON1_CLICKED", 0)
+                    | getattr(curses, "BUTTON1_DOUBLE_CLICKED", 0)
+                )
+                if state & click_mask:
+                    double_click = bool(state & getattr(curses, "BUTTON1_DOUBLE_CLICKED", 0))
                     if my in (screen_y - 2, screen_y - 1):
                         cell_w = max(1, (screen_x - 4) // 6)
                         col = (mx - 2) // cell_w
@@ -1677,7 +1695,12 @@ def main(stdscr):
                         clicked = top + my - 6
                         if 0 <= clicked < len(rows):
                             selected = clicked
-                        continue
+                            if double_click:
+                                ch = 10
+                            else:
+                                continue
+                        else:
+                            continue
                     else:
                         continue
                 else:
