@@ -40,6 +40,18 @@ class BotCtlHelpersTest(unittest.TestCase):
         self.assertEqual(botctl.filter_rows(rows, "bot.backup"), [rows[1]])
         self.assertEqual(botctl.filter_rows(rows, ""), rows)
 
+    def test_live_selector_filters_by_substring_case_insensitively(self):
+        items = ["ssh.service", "cron.service", "seabattle.service", "bot-mail.service"]
+        self.assertEqual(
+            botctl.filter_list_items(items, "BATTLE"),
+            [(2, "seabattle.service")],
+        )
+        self.assertEqual(
+            botctl.filter_list_items(items, "service"),
+            list(enumerate(items)),
+        )
+        self.assertEqual(botctl.filter_list_items(items, ""), list(enumerate(items)))
+
     def test_systemd_execstart_argument_escaping(self):
         self.assertEqual(
             botctl.systemd_quote_arg("/opt/my bot/$name%script.py"),
