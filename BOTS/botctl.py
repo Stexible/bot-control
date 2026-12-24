@@ -112,7 +112,12 @@ def short_name(unit):
 
 
 def note_path(unit):
-    return os.path.join(NOTES_DIR, f"{short_name(unit)}.md")
+    # Старые bot- заметки остаются по прежнему имени; bot_ и bot.
+    # получают отдельные файлы, чтобы одинаковые короткие имена не конфликтовали.
+    stem = unit[:-len(".service")] if unit.endswith(".service") else unit
+    if stem.startswith("bot-"):
+        stem = stem[len("bot-"):]
+    return os.path.join(NOTES_DIR, f"{stem}.md")
 
 
 def read_note(unit):
@@ -578,23 +583,51 @@ def action_toggle_enabled(stdscr, unit):
 
 
 def action_remove(stdscr, unit):
+    if not is_bot_unit(unit):
+        message_box(stdscr, f"Отказ: {unit} не является bot-сервисом.", "Защита")
+        return
     if not confirm(stdscr,
-                    f"Удалить сервис {unit} полностью?\n"
-                    f"Будет остановлен, отключён и unit-файл удалён.\n"
-                    f"(Файл заметки останется на диске.)",
+                    f"Удалить сервис {unit} полностью?\\n"
+                    f"Unit-файл будет сохранён в резервную копию, затем сервис будет остановлен и удалён.",
                     "Удаление сервиса"):
         return
 
     def do_remove():
-        systemctl("stop", unit)
-        systemctl("disable", unit)
         path = os.path.join(UNIT_DIR, unit)
-        if os.path.exists(path):
-            os.remove(path)
-        systemctl("daemon-reload")
+        if not os.path.isfile(path):
+            raise RuntimeError(f"Unit-файл не найден: {path}")
 
-    run_with_progress(stdscr, f"Удаляю {unit}...", do_remove)
-    message_box(stdscr, f"{unit} удалён.", "Готово")
+        backup_dir = os.path.join(NOTES_DIR, "unit-backups")
+        os.makedirs(backup_dir, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup_path = os.path.join(backup_dir, f"{unit}.{stamp}.bak")
+        shutil.copy2(path, backup_path)
+
+        result = systemctl("stop", unit)
+        if result.returncode != 0:
+            raise RuntimeError(f"Не удалось остановить {unit}: {result.stderr.strip()}")
+
+        if get_enabled_state(unit) == "enabled":
+            result = systemctl("disable", unit)
+            if result.returncode != 0:
+                systemctl("start", unit)
+                raise RuntimeError(f"Не удалось отключить автозапуск {unit}: {result.stderr.strip()}")
+
+        os.remove(path)
+        result = systemctl("daemon-reload")
+        if result.returncode != 0:
+            shutil.copy2(backup_path, path)
+            systemctl("daemon-reload")
+            systemctl("start", unit)
+            raise RuntimeError(f"Ошибка daemon-reload. Unit восстановлен из {backup_path}")
+        return backup_path
+
+    try:
+        backup_path = run_with_progress(stdscr, f"Удаляю {unit}...", do_remove)
+    except Exception as exc:
+        message_box(stdscr, str(exc), "Удаление не завершено")
+        return
+    message_box(stdscr, f"{unit} удалён.\\nРезервная копия: {backup_path}", "Готово")
 
 
 def action_edit_description(stdscr, unit):
