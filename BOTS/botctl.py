@@ -487,47 +487,103 @@ def edit_multiline(stdscr, title, initial_text=""):
                 cx = min(cx, len(lines[cy]))
 
 
+def filter_list_items(items, query):
+    """Фильтрация списка по подстроке без учёта регистра."""
+    needle = query.casefold().strip()
+    if not needle:
+        return list(enumerate(items))
+    return [(i, item) for i, item in enumerate(items) if needle in item.casefold()]
+
+
 def select_from_list(stdscr, title, items):
-    """Простой список с выбором стрелками. Возвращает индекс или None."""
+    """Интерактивный список с живым поиском. Возвращает исходный индекс или None."""
     if not items:
         message_box(stdscr, "Список пуст.", title)
         return None
+
     max_y, max_x = stdscr.getmaxyx()
-    height = min(len(items) + 4, max_y - 4)
-    width = min(max((len(i) for i in items), default=20) + 6, max_x - 4)
+    height = max(8, min(max_y - 2, 24))
+    width = max(24, min(max_x - 2, 100))
     win = centered_win(stdscr, height, width, title)
+    query = ""
     idx = 0
     top = 0
-    visible = height - 3
+    visible = max(1, height - 6)
+    curses.curs_set(0)
+
     while True:
-        for row in range(visible):
-            i = top + row
-            win.move(1 + row, 1)
-            win.clrtoeol()
-            win.addstr(1 + row, 1, " " * (width - 2))
-            if i < len(items):
-                attr = curses.color_pair(COLOR_SELECTED) if i == idx else curses.A_NORMAL
-                win.addstr(1 + row, 2, items[i][: width - 4], attr)
-        win.box()
-        win.addstr(0, 2, f" {title} ", curses.A_BOLD)
-        win.refresh()
-        ch = win.getch()
-        if ch in (curses.KEY_UP, ord("k")):
-            idx = max(0, idx - 1)
-        elif ch in (curses.KEY_DOWN, ord("j")):
-            idx = min(len(items) - 1, idx + 1)
-        elif ch == curses.KEY_NPAGE:
-            idx = min(len(items) - 1, idx + visible)
-        elif ch == curses.KEY_PPAGE:
-            idx = max(0, idx - visible)
-        elif ch in (10, 13):
-            return idx
-        elif ch == 27:
-            return None
+        filtered = filter_list_items(items, query)
+        if filtered:
+            idx = min(idx, len(filtered) - 1)
+        else:
+            idx = 0
         if idx < top:
             top = idx
         elif idx >= top + visible:
             top = idx - visible + 1
+        top = max(0, min(top, max(0, len(filtered) - visible)))
+
+        win.erase()
+        win.box()
+        win.addstr(0, 2, f" {title} ", curses.A_BOLD)
+        win.addstr(1, 2, "Поиск:", curses.A_BOLD)
+        search_text = query or "введите часть имени сервиса..."
+        search_attr = curses.A_NORMAL if query else curses.A_DIM
+        win.addstr(1, 10, search_text[:width - 13], search_attr)
+        win.hline(2, 1, curses.ACS_HLINE, width - 2)
+        for row in range(visible):
+            screen_y = 3 + row
+            win.move(screen_y, 1)
+            win.clrtoeol()
+            if top + row < len(filtered):
+                original_index, item = filtered[top + row]
+                marker = "› " if top + row == idx else "  "
+                line = marker + item
+                attr = curses.color_pair(COLOR_SELECTED) | curses.A_BOLD if top + row == idx else curses.A_NORMAL
+                win.addstr(screen_y, 2, line[:width - 4], attr)
+        if not filtered:
+            win.addstr(3, 3, "Совпадений нет — измените фильтр.", curses.color_pair(COLOR_INACTIVE))
+        count = f"{len(filtered)} из {len(items)}"
+        win.addstr(height - 2, 2, f"{count}   ↑/↓ выбор  Enter подтвердить  Esc назад", curses.A_DIM)
+        win.refresh()
+
+        try:
+            ch = win.get_wch()
+        except curses.error:
+            continue
+
+        if isinstance(ch, str):
+            code = ord(ch) if len(ch) == 1 else -1
+            if code in (10, 13):
+                return filtered[idx][0] if filtered else None
+            if code == 27:
+                return None
+            if code in (8, 127):
+                if query:
+                    query = query[:-1]
+                    idx = top = 0
+            elif code == 21:  # Ctrl-U — очистить фильтр
+                query = ""
+                idx = top = 0
+            elif code >= 32:
+                query += ch
+                idx = top = 0
+        else:
+            if ch == curses.KEY_UP:
+                idx = max(0, idx - 1)
+            elif ch == curses.KEY_DOWN:
+                idx = min(max(0, len(filtered) - 1), idx + 1)
+            elif ch == curses.KEY_NPAGE:
+                idx = min(max(0, len(filtered) - 1), idx + visible)
+            elif ch == curses.KEY_PPAGE:
+                idx = max(0, idx - visible)
+            elif ch == curses.KEY_HOME:
+                idx = 0
+            elif ch == curses.KEY_END:
+                idx = max(0, len(filtered) - 1)
+            elif ch == curses.KEY_BACKSPACE and query:
+                query = query[:-1]
+                idx = top = 0
 
 
 
@@ -1166,69 +1222,76 @@ def filter_rows(rows, query):
 
 
 def draw_table(stdscr, rows, selected, top, filter_query=""):
+    """Основной экран в стиле компактного dashboard TUI."""
     max_y, max_x = stdscr.getmaxyx()
     stdscr.erase()
+    if max_y < 12 or max_x < 50:
+        stdscr.addstr(0, 0, "Окно слишком маленькое. Увеличьте размер терминала.", curses.A_BOLD)
+        stdscr.refresh()
+        return top
 
-    header = " botctl — менеджер ботов-сервисов "
-    stdscr.addstr(0, 0, header.ljust(max_x), curses.color_pair(COLOR_HEADER) | curses.A_BOLD)
-    filter_label = f" Фильтр: {filter_query}" if filter_query else " Фильтр: нет  ( / поиск, F сброс )"
-    stdscr.addstr(1, 0, filter_label[:max_x - 1], curses.A_DIM)
+    stdscr.box()
+    title = " BOT-CONTROL  /  SYSTEMD DASHBOARD "
+    stdscr.addstr(1, 2, title[:max_x - 5], curses.color_pair(COLOR_HEADER) | curses.A_BOLD)
+    stdscr.addstr(1, max(3, max_x - 24), " LIVE  •  TUI ", curses.color_pair(COLOR_ACTIVE) | curses.A_BOLD)
+
+    active_count = sum(1 for r in rows if r["active"] == "active")
+    failed_count = sum(1 for r in rows if r["active"] == "failed")
+    total_count = len(rows)
+    summary = f" СЕРВИСЫ  {total_count}    РАБОТАЮТ  {active_count}    ОШИБКИ  {failed_count} "
+    stdscr.addstr(2, 2, summary[:max_x - 4], curses.A_BOLD)
+    filter_label = f"⌕  ФИЛЬТР: {filter_query}" if filter_query else "⌕  ФИЛЬТР: нет   (/ начать поиск · F сбросить)"
+    stdscr.addstr(3, 2, filter_label[:max_x - 4], curses.color_pair(COLOR_ENABLED) if filter_query else curses.A_DIM)
+    stdscr.hline(4, 1, curses.ACS_HLINE, max_x - 2)
 
     col_name = 18
-    col_active = 12
-    col_enabled = 12
-    col_desc = max(10, max_x - col_name - col_active - col_enabled - 6)
+    col_active = 13
+    col_enabled = 14
+    col_desc = max(8, max_x - col_name - col_active - col_enabled - 10)
+    header = f" {'ИМЯ':<{col_name}} {'СОСТОЯНИЕ':<{col_active}} {'АВТОЗАПУСК':<{col_enabled}} ОПИСАНИЕ"
+    stdscr.addstr(5, 2, header[:max_x - 4], curses.A_BOLD | curses.A_UNDERLINE)
 
-    hdr = f"{'ИМЯ':<{col_name}} {'СТАТУС':<{col_active}} {'АВТОЗАПУСК':<{col_enabled}} ОПИСАНИЕ"
-    stdscr.addstr(2, 0, hdr[:max_x - 1], curses.A_UNDERLINE | curses.A_BOLD)
+    visible_rows = max(1, max_y - 10)
+    if selected < top:
+        top = selected
+    elif selected >= top + visible_rows:
+        top = selected - visible_rows + 1
+    top = max(0, min(top, max(0, len(rows) - visible_rows)))
 
-    visible_rows = max_y - 6
     if not rows:
         empty_text = ("По этому фильтру ничего не найдено." if filter_query
-                      else "Сервисы bot-, bot_ и bot. не найдены. Нажмите [n] чтобы создать новый.")
-        stdscr.addstr(4, 2, empty_text[:max_x - 4])
+                      else "Сервисы bot-, bot_ и bot. не найдены. Нажмите [N], чтобы создать новый.")
+        stdscr.addstr(7, 4, empty_text[:max_x - 8], curses.color_pair(COLOR_INACTIVE))
     else:
-        if selected < top:
-            top = selected
-        elif selected >= top + visible_rows:
-            top = selected - visible_rows + 1
-
         for row_i in range(visible_rows):
             i = top + row_i
             if i >= len(rows):
                 break
             r = rows[i]
-            y = 3 + row_i
-
+            y = 6 + row_i
             active_attr = curses.color_pair(
                 COLOR_ACTIVE if r["active"] == "active"
                 else COLOR_FAILED if r["active"] == "failed"
                 else COLOR_INACTIVE
             )
-            enabled_attr = curses.color_pair(COLOR_ENABLED) if r["enabled"] == "enabled" else curses.A_DIM
-
-            line_attr = curses.color_pair(COLOR_SELECTED) if i == selected else curses.A_NORMAL
-
-            name_s = f"{r['name']:<{col_name}}"[:col_name]
-            active_s = f"{r['active']:<{col_active}}"[:col_active]
-            enabled_s = f"{r['enabled']:<{col_enabled}}"[:col_enabled]
-            desc_s = (r["desc"] or "")[:col_desc]
-
-            stdscr.addstr(y, 0, " " * (max_x - 1), line_attr)
-            stdscr.addstr(y, 0, name_s, line_attr)
-            stdscr.addstr(y, col_name + 1, active_s,
+            enabled_attr = curses.color_pair(COLOR_ENABLED) if is_enabled_state(r["enabled"]) else curses.A_DIM
+            line_attr = curses.color_pair(COLOR_SELECTED) | curses.A_BOLD if i == selected else curses.A_NORMAL
+            stdscr.addstr(y, 2, " " * (max_x - 4), line_attr)
+            stdscr.addstr(y, 3, f"{r['name']:<{col_name}}"[:col_name], line_attr)
+            stdscr.addstr(y, col_name + 4, f"{r['active']:<{col_active}}"[:col_active],
                           line_attr if i == selected else active_attr)
-            stdscr.addstr(y, col_name + col_active + 2, enabled_s,
+            stdscr.addstr(y, col_name + col_active + 5, f"{r['enabled']:<{col_enabled}}"[:col_enabled],
                           line_attr if i == selected else enabled_attr)
-            stdscr.addstr(y, col_name + col_active + col_enabled + 3, desc_s, line_attr)
+            stdscr.addstr(y, col_name + col_active + col_enabled + 6, (r["desc"] or "")[:col_desc], line_attr)
 
-    footer1 = "[Enter/Space] Старт/Стоп  [P] Перезапуск  [E] Автозапуск  [D] Детали  [I] Заметка  [L] Логи"
-    footer2 = "[/] Фильтр  [F] Сброс  [N] Новый  [A] Усыновить  [X] Удалить  [R] Обновить  [Q] Выход"
-    stdscr.addstr(max_y - 2, 0, footer1[:max_x - 1], curses.A_REVERSE)
-    stdscr.addstr(max_y - 1, 0, footer2[:max_x - 1], curses.A_REVERSE)
+    footer_y = max_y - 3
+    stdscr.hline(footer_y, 1, curses.ACS_HLINE, max_x - 2)
+    footer1 = " ENTER Старт/Стоп   P Перезапуск   D Детали   L Журнал   E Автозапуск"
+    footer2 = " / Поиск   N Новый   A Усыновить   X Удалить   R Обновить   Q Выход "
+    stdscr.addstr(max_y - 2, 2, footer1[:max_x - 4], curses.A_REVERSE)
+    stdscr.addstr(max_y - 1, 2, footer2[:max_x - 4], curses.A_REVERSE)
     stdscr.refresh()
     return top
-
 
 def main(stdscr):
     curses.curs_set(0)
