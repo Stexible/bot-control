@@ -287,11 +287,18 @@ def centered_win(stdscr, height, width, title=""):
     width = min(width, max(8, max_x - 2))
     y = max(0, (max_y - height) // 2)
     x = max(0, (max_x - width) // 2)
+    # Затемняем фон, сохраняя исходные атрибуты символов.
+    # В частности, A_ALTCHARSET нужен ACS-псевдографике (рамки/разделители):
+    # обычный chgat(..., A_DIM) стирает этот атрибут и превращает линии в буквы.
     for row in range(max_y):
-        try:
-            stdscr.chgat(row, 0, max_x, curses.A_DIM)
-        except curses.error:
-            pass
+        for col in range(max_x):
+            try:
+                cell = stdscr.inch(row, col)
+                attrs = cell & curses.A_ATTRIBUTES
+                pair = curses.pair_number(cell)
+                stdscr.chgat(row, col, 1, attrs | curses.A_DIM, pair)
+            except curses.error:
+                pass
     stdscr.refresh()
     shadow_y = min(max(0, y + 1), max(0, max_y - 1))
     shadow_x = min(max(0, x + 2), max(0, max_x - 1))
@@ -1420,27 +1427,11 @@ def action_new_bot(stdscr):
 
 def action_adopt(stdscr):
     all_units = [u for u in list_all_service_units() if not is_bot_unit(u)]
-    choices = ["[Обзор] Выбрать unit-файл в " + UNIT_DIR] + all_units
-    idx = select_from_list(stdscr, "Выберите сервис для 'усыновления'", choices)
+    idx = select_from_list(stdscr, "Выберите сервис для 'усыновления'", all_units)
     if idx is None:
         return
-    if idx == 0:
-        selected_path = browse_path(stdscr, "Обзор unit-файлов", UNIT_DIR)
-        if selected_path is None:
-            return
-        old_unit = os.path.basename(selected_path)
-        if not old_unit.endswith(".service") or old_unit not in all_units:
-            message_box(stdscr, "Выберите существующий загруженный systemd-файл с расширением .service.", "Неподходящий файл")
-            return
-        # Не позволяем через обзор удалить или перезаписать unit вне каталога,
-        # которым управляет botctl. Внешние системные unit остаются нетронутыми.
-        if os.path.dirname(os.path.abspath(selected_path)) != os.path.abspath(UNIT_DIR):
-            message_box(stdscr, "Для усыновления через обзор выберите unit непосредственно из " + UNIT_DIR + ".", "Недопустимый путь")
-            return
-        old_path = selected_path
-    else:
-        old_unit = all_units[idx - 1]
-        old_path = os.path.join(UNIT_DIR, old_unit)
+    old_unit = all_units[idx]
+    old_path = os.path.join(UNIT_DIR, old_unit)
     if not os.path.isfile(old_path):
         message_box(stdscr, "Файл юнита не найден на диске (возможно, генерируется динамически).", "Ошибка")
         return
@@ -1629,13 +1620,15 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
     """Dashboard: таблица слева и контекст выбранной службы справа на широких экранах."""
     max_y, max_x = stdscr.getmaxyx()
     stdscr.erase()
-    if max_y < 12 or max_x < 50:
+    if max_y < 16 or max_x < 50:
         stdscr.addstr(0, 0, "Окно слишком маленькое. Увеличьте размер терминала.", curses.A_BOLD)
         stdscr.refresh()
         return top
 
     wide = max_x >= 100
     split_x = int(max_x * 0.58) if wide else max_x - 1
+    # Нижняя панель занимает четыре строки: по две строки на каждую кнопку.
+    footer_top = max_y - 7
     stdscr.box()
     title = " BOT-CONTROL  /  SYSTEMD DASHBOARD "
     stdscr.addstr(1, 2, title[:max_x - 5], curses.color_pair(COLOR_HEADER) | curses.A_BOLD)
@@ -1677,7 +1670,7 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
         header = f" {'ИМЯ':<{name_w}} {'СОСТОЯНИЕ':<{state_w}} {'АВТОЗАПУСК':<{enabled_w}} ОПИСАНИЕ"
         stdscr.addstr(5, 2, header[:max_x - 4], curses.A_BOLD | curses.A_UNDERLINE)
 
-    visible_rows = max(1, max_y - 10)
+    visible_rows = max(1, footer_top - 7)
     selected = min(selected, max(0, len(rows) - 1))
     if selected < top:
         top = selected
@@ -1739,11 +1732,11 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
             ]
             y = 7
             for label, value in details:
-                if y >= max_y - 5:
+                if y >= footer_top - 2:
                     break
                 stdscr.addstr(y, panel_x, label, curses.A_DIM)
                 y += 1
-                if y >= max_y - 5:
+                if y >= footer_top - 2:
                     break
                 attr = curses.color_pair(state_color) | curses.A_BOLD if label == "СОСТОЯНИЕ" else curses.A_BOLD
                 text_value = str(value)
@@ -1754,13 +1747,25 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
                     stdscr.addstr(y, panel_x, chunk[:panel_w], attr)
                     y += 1
                 y += 1
-            if y < max_y - 4:
+            # Журнал закреплён внизу панели. Текст активной службы светлый,
+            # неактивной — приглушённый; детали выше не перекрывают этот блок.
+            log_header_y = footer_top - 9
+            if log_header_y > 7:
+                stdscr.addstr(log_header_y, panel_x, "ПОСЛЕДНИЕ СТРОКИ ЖУРНАЛА",
+                              curses.A_BOLD | curses.A_UNDERLINE)
+                log_attr = curses.A_NORMAL if state == "active" else curses.A_DIM
+                log_lines = recent_log_lines(current["unit"], 6)
+                for offset, line in enumerate(log_lines[:6], start=1):
+                    log_y = log_header_y + offset
+                    if log_y >= footer_top - 1:
+                        break
+                    stdscr.addstr(log_y, panel_x, line[:panel_w], log_attr)
+            if y < footer_top - 2:
                 stdscr.addstr(y, panel_x, "D — подробные свойства", curses.A_DIM)
         else:
             stdscr.addstr(8, panel_x, "Нет выбранной службы.", curses.A_DIM)
 
-    footer_y = max_y - 3
-    stdscr.hline(footer_y, 1, curses.ACS_HLINE, max_x - 2)
+    stdscr.hline(footer_top, 1, curses.ACS_HLINE, max_x - 2)
     buttons = [
         ("F1", "Помощь"), ("F2", "Старт/Стоп"), ("F3", "Рестарт"),
         ("F4", "Детали"), ("F5", "Журнал"), ("F6", "Автозапуск"),
@@ -1769,11 +1774,14 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
     ]
     cell_w = max(1, (max_x - 4) // 6)
     for i, (key, label) in enumerate(buttons):
-        row = max_y - 2 + i // 6
+        group_row = i // 6
         col = 2 + (i % 6) * cell_w
+        top_y = footer_top + 1 + group_row * 2
+        attr = curses.color_pair(COLOR_FKEY) | curses.A_BOLD
         try:
-            stdscr.addstr(row, col, f" {key} {label} "[:cell_w].ljust(cell_w),
-                          curses.color_pair(COLOR_FKEY) | curses.A_BOLD)
+            # Ключ и подпись — отдельные строки, обе входят в область клика.
+            stdscr.addstr(top_y, col, f" {key}".ljust(cell_w)[:cell_w], attr)
+            stdscr.addstr(top_y + 1, col, f" {label}"[:cell_w].ljust(cell_w), attr)
         except curses.error:
             pass
     stdscr.refresh()
@@ -1833,16 +1841,16 @@ def main(stdscr):
                 )
                 if state & click_mask:
                     double_click = bool(state & getattr(curses, "BUTTON1_DOUBLE_CLICKED", 0))
-                    if my in (screen_y - 2, screen_y - 1):
+                    if screen_y - 6 <= my < screen_y - 2:
                         cell_w = max(1, (screen_x - 4) // 6)
                         col = (mx - 2) // cell_w
-                        row = my - (screen_y - 2)
+                        row = (my - (screen_y - 6)) // 2
                         index = row * 6 + col
                         if 0 <= index < 12:
                             ch = curses.KEY_F0 + (index + 1)
                         else:
                             continue
-                    elif 6 <= my < screen_y - 3 and mx < (int(screen_x * 0.58) if screen_x >= 100 else screen_x):
+                    elif 6 <= my < screen_y - 7 and mx < (int(screen_x * 0.58) if screen_x >= 100 else screen_x):
                         clicked = top + my - 6
                         if 0 <= clicked < len(rows):
                             selected = clicked
