@@ -82,6 +82,27 @@ class BotCtlHelpersTest(unittest.TestCase):
         )
         self.assertEqual(botctl.systemd_quote_arg('/opt/a"b'), '"/opt/a\\"b"')
 
+    def test_recent_log_lines_returns_only_requested_tail(self):
+        class Result:
+            returncode = 0
+            stderr = ""
+            stdout = "\\n".join(f"line-{i}" for i in range(12))
+
+        with patch.object(botctl.subprocess, "run", return_value=Result()) as mocked:
+            self.assertEqual(botctl.recent_log_lines("bot-mail.service", 5),
+                             [f"line-{i}" for i in range(7, 12)])
+            self.assertIn("journalctl", mocked.call_args.args[0])
+
+    def test_recent_log_lines_reports_journal_errors(self):
+        class Result:
+            returncode = 1
+            stderr = "No journal files"
+            stdout = ""
+
+        with patch.object(botctl.subprocess, "run", return_value=Result()):
+            self.assertEqual(botctl.recent_log_lines("bot-mail.service", 8),
+                             ["Журнал недоступен: No journal files"])
+
     def test_legacy_note_path_is_preserved(self):
         with patch.object(botctl, "NOTES_DIR", "/tmp/botctl-test-notes"):
             self.assertEqual(botctl.note_path("bot-mail.service"), "/tmp/botctl-test-notes/mail.md")
