@@ -740,10 +740,10 @@ def action_new_bot(stdscr):
         return
 
     desc = prompt_line(stdscr, "Краткое описание (Description=)")
-    script = prompt_line(stdscr, "Абсолютный путь к скрипту бота")
+    script = prompt_line(stdscr, "Абсолютный путь к скрипту / entrypoint")
     workdir = prompt_line(stdscr, "Рабочая директория", os.path.dirname(script) or "/")
     user = prompt_line(stdscr, "Пользователь для запуска", os.environ.get("SUDO_USER", "root"))
-    python_bin = prompt_line(stdscr, "Путь к python-интерпретатору", "/usr/bin/python3")
+    executable = prompt_line(stdscr, "Исполняемый файл (Python, Node, Bash...)", "/usr/bin/python3")
 
     if not desc or "\n" in desc or "\r" in desc:
         message_box(stdscr, "Описание не должно быть пустым или содержать переносы строк.", "Ошибка")
@@ -754,8 +754,8 @@ def action_new_bot(stdscr):
     if not os.path.isabs(workdir) or not os.path.isdir(workdir):
         message_box(stdscr, "Рабочая директория не найдена.", "Ошибка")
         return
-    if not os.path.isabs(python_bin) or not os.path.isfile(python_bin):
-        message_box(stdscr, "Интерпретатор не найден.", "Ошибка")
+    if not os.path.isabs(executable) or not os.path.isfile(executable):
+        message_box(stdscr, "Исполняемый файл не найден. Укажите абсолютный путь.", "Ошибка")
         return
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", user):
         message_box(stdscr, "Укажите корректное имя пользователя Linux.", "Ошибка")
@@ -769,7 +769,7 @@ def action_new_bot(stdscr):
         "Type=simple\n"
         f"User={user}\n"
         f"WorkingDirectory={systemd_quote_arg(workdir)}\n"
-        f"ExecStart={systemd_quote_arg(python_bin)} {systemd_quote_arg(script)}\n"
+        f"ExecStart={systemd_quote_arg(executable)} {systemd_quote_arg(script)}\n"
         "Restart=on-failure\n"
         "RestartSec=5\n\n"
         "[Install]\n"
@@ -786,7 +786,7 @@ def action_new_bot(stdscr):
             result = systemctl("daemon-reload")
             if result.returncode != 0:
                 raise RuntimeError("daemon-reload: " + result.stderr.strip())
-            write_note(unit, f"# {name}\n\nОписание: {desc}\nСкрипт: {script}\nСоздан: {datetime.now():%Y-%m-%d}\n")
+            write_note(unit, f"# {name}\n\nОписание: {desc}\nКоманда: {executable} {script}\nСоздан: {datetime.now():%Y-%m-%d}\n")
         except Exception:
             if os.path.exists(path):
                 os.remove(path)
