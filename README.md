@@ -18,20 +18,20 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 | Функция | Горячая клавиша | Описание |
 |---|---|---|
 | Список всех ботов | — | Таблица с именем, статусом, автозапуском и описанием |
-| Запуск / Остановка | `Enter` | Запуск или остановка сервиса |
-| Перезапуск | `P` | Явный перезапуск с проверкой результата |
-| Автозапуск вкл/выкл | `E` | `systemctl enable` / `disable` |
-| Просмотр деталей | `D` | PID, память, число перезапусков, путь unit и параметры состояния |
-| Просмотр логов | `L` | Последние 300 строк из journalctl |
-| Описание бота | `I` | Редактор заметок (Markdown, `/etc/mybots/notes/`) |
-| Создать нового бота | `N` | Пошаговый мастер с генерацией unit-файла и встроенным файловым диалогом |
-| Adopt существующего | `A` | Взять systemd-сервис, создать bot-unit; при ошибке запуска выполнить откат |
-| Удалить бота | `X` / `Del` | Резервная копия unit-файла, затем остановка и удаление |
-| Поиск / фильтр | `/` / `F` | Фильтр по имени, unit-файлу, описанию и состоянию; F сбрасывает |
+| Запуск / Остановка | `F2` / `Enter` | Запуск или остановка сервиса |
+| Перезапуск | `F3` / `P` | Явный перезапуск с проверкой результата |
+| Автозапуск вкл/выкл | `F6` / `E` | `systemctl enable` / `disable` |
+| Просмотр деталей | `F4` / `D` | PID, память, число перезапусков, путь unit и параметры состояния |
+| Живой журнал | `F5` / `L` | Автообновление каждые 2 секунды, прокрутка и переход к последним записям |
+| Описание бота | `F7` / `I` | Редактор заметок (Markdown, `/etc/mybots/notes/`) |
+| Создать нового бота | `F9` / `N` | Пошаговый мастер с генерацией unit-файла и встроенным файловым диалогом |
+| Adopt существующего | `F10` / `A` | Взять systemd-сервис, создать bot-unit; при ошибке запуска выполнить откат |
+| Удалить бота | `F11` / `X` / `Del` | Резервная копия unit-файла, затем остановка и удаление |
+| Поиск / фильтр | `F8` / `/` | Фильтр по имени, unit-файлу, описанию и состоянию; `F` сбрасывает |
 | Поиск в списках | Ввод текста | Живая фильтрация в окнах выбора; Ctrl+U очищает строку поиска |
 | Обновить список | `R` | Перечитать сервисы из systemd |
 | Справка | `F1` / `?` | Открыть адаптивную подсказку по клавишам |
-| CLI-отчёт | `--report` | Цветной статус для SSH/скриптов |
+| Нижняя панель | `F1`–`F12` | Кнопки можно нажимать клавишами или мышью; клик по строке выбирает службу |\n| Выход | `F12` / `Q` | Завершить работу |\n| CLI-отчёт | `--report` | Цветной статус для SSH/скриптов |
 
 ### Файловый диалог при создании бота
 
@@ -160,19 +160,19 @@ A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd servic
 | Feature | Hotkey | Description |
 |---|---|---|
 | List all bots | — | Table with name, status, auto-start, and description |
-| Start / Stop | `Enter` | Start or stop the service |
-| Restart | `P` | Explicit restart with state check |
-| Toggle auto-start | `E` | `systemctl enable` / `disable` |
-| Service details | `D` | PID, memory, restart count, unit path, and runtime state |
-| View logs | `L` | Last 300 lines from journalctl |
-| Bot description | `I` | Markdown notes editor (`/etc/mybots/notes/`) |
-| Create new bot | `N` | Step-by-step wizard with unit generation and built-in file picker |
-| Adopt existing | `A` | Create a bot unit from a systemd service; roll back if startup fails |
-| Delete bot | `X` / `Del` | Back up unit file, then stop and remove it |
-| Search / filter | `/` / `F` | Filter by name, unit file, description, and state; F clears it |
+| Start / Stop | `F2` / `Enter` | Start or stop the service |
+| Restart | `F3` / `P` | Explicit restart with state check |
+| Toggle auto-start | `F6` / `E` | `systemctl enable` / `disable` |
+| Service details | `F4` / `D` | PID, memory, restart count, unit path, and runtime state |
+| Live journal | `F5` / `L` | Auto-refresh every 2 seconds, scroll, and jump to latest entries |
+| Bot description | `F7` / `I` | Markdown notes editor (`/etc/mybots/notes/`) |
+| Create new bot | `F9` / `N` | Step-by-step wizard with unit generation and built-in file picker |
+| Adopt existing | `F10` / `A` | Create a bot unit from a systemd service; roll back if startup fails |
+| Delete bot | `F11` / `X` / `Del` | Back up unit file, then stop and remove it |
+| Search / filter | `F8` / `/` | Filter by name, unit file, description, and state; `F` clears it |
 | Search in pickers | Type to filter | Live filtering in selection dialogs; Ctrl+U clears the query |
 | Refresh list | `R` | Re-read services from systemd |
-| Keyboard help | `F1` / `?` | Open the adaptive shortcut reference |
+| Function bar | `F1`–`F12` | Buttons work with function keys or mouse; clicking a row selects the service |\n| Exit | `F12` / `Q` | Quit the manager |\n| Keyboard help | `F1` / `?` | Open the adaptive shortcut reference |
 | CLI report | `--report` | Colored status for SSH / scripts |
 
 ### File picker in the bot creation wizard
