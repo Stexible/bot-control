@@ -16,6 +16,7 @@ import curses
 import curses.textpad
 import locale
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -840,12 +841,23 @@ def action_adopt(stdscr):
 # Главный экран
 # ---------------------------------------------------------------------------
 
-def draw_table(stdscr, rows, selected, top):
+def filter_rows(rows, query):
+    query = query.casefold().strip()
+    if not query:
+        return rows
+    return [r for r in rows if query in " ".join(
+        str(r.get(k, "")) for k in ("name", "unit", "desc", "active", "enabled")
+    ).casefold()]
+
+
+def draw_table(stdscr, rows, selected, top, filter_query=""):
     max_y, max_x = stdscr.getmaxyx()
     stdscr.erase()
 
     header = " botctl — менеджер ботов-сервисов "
     stdscr.addstr(0, 0, header.ljust(max_x), curses.color_pair(COLOR_HEADER) | curses.A_BOLD)
+    filter_label = f" Фильтр: {filter_query}" if filter_query else " Фильтр: нет  ( / поиск, F сброс )"
+    stdscr.addstr(1, 0, filter_label[:max_x - 1], curses.A_DIM)
 
     col_name = 18
     col_active = 12
@@ -894,7 +906,7 @@ def draw_table(stdscr, rows, selected, top):
             stdscr.addstr(y, col_name + col_active + col_enabled + 3, desc_s, line_attr)
 
     footer1 = "[Enter/Space] Вкл/Выкл  [E] Автозапуск  [I] Описание  [L] Логи"
-    footer2 = "[N] Новый бот  [A] Усыновить  [Del/X] Удалить  [R] Обновить  [Q] Выход"
+    footer2 = "[/] Фильтр  [F] Сброс  [N] Новый  [A] Усыновить  [X] Удалить  [R] Обновить  [Q] Выход"
     stdscr.addstr(max_y - 2, 0, footer1[:max_x - 1], curses.A_REVERSE)
     stdscr.addstr(max_y - 1, 0, footer2[:max_x - 1], curses.A_REVERSE)
     stdscr.refresh()
@@ -914,15 +926,19 @@ def main(stdscr):
                     "Продолжаю в режиме только для чтения — часть действий будет недоступна.",
                     "Внимание")
 
-    ensure_target()
-    ensure_notes_dir()
+    can_manage = os.geteuid() == 0
+    if can_manage:
+        ensure_target()
+        ensure_notes_dir()
 
-    rows = collect_rows()
+    all_rows = collect_rows()
+    filter_query = ""
+    rows = filter_rows(all_rows, filter_query)
     selected = 0
     top = 0
 
     while True:
-        top = draw_table(stdscr, rows, selected, top)
+        top = draw_table(stdscr, rows, selected, top, filter_query)
         ch = stdscr.getch()
 
         if ch in (ord("q"), ord("Q")):
@@ -933,35 +949,70 @@ def main(stdscr):
         elif ch in (curses.KEY_DOWN, ord("j")):
             selected = min(max(0, len(rows) - 1), selected + 1)
 
+        elif ch == ord("/"):
+            filter_query = prompt_line(stdscr, "Фильтр (имя, описание, статус)", filter_query)
+            rows = filter_rows(all_rows, filter_query)
+            selected = top = 0
+
+        elif ch in (ord("f"), ord("F")):
+            filter_query = ""
+            rows = filter_rows(all_rows, filter_query)
+            selected = top = 0
+
         elif ch in (ord("r"), ord("R")):
-            rows = collect_rows()
+            all_rows = collect_rows()
+            rows = filter_rows(all_rows, filter_query)
             selected = min(selected, max(0, len(rows) - 1))
 
         elif ch in (ord("n"), ord("N")):
-            action_new_bot(stdscr)
-            rows = collect_rows()
+            if can_manage:
+                action_new_bot(stdscr)
+                all_rows = collect_rows()
+                rows = filter_rows(all_rows, filter_query)
+            else:
+                message_box(stdscr, "Создание и изменение сервисов требует запуска через sudo.", "Только чтение")
 
         elif ch in (ord("a"), ord("A")):
-            action_adopt(stdscr)
-            rows = collect_rows()
+            if can_manage:
+                action_adopt(stdscr)
+                all_rows = collect_rows()
+                rows = filter_rows(all_rows, filter_query)
+            else:
+                message_box(stdscr, "Усыновление сервисов требует запуска через sudo.", "Только чтение")
 
         elif rows:
             unit = rows[selected]["unit"]
             if ch in (10, 13, ord(" ")):
-                action_toggle_active(stdscr, unit)
-                rows = collect_rows()
+                if can_manage:
+                    action_toggle_active(stdscr, unit)
+                    all_rows = collect_rows()
+                    rows = filter_rows(all_rows, filter_query)
+                else:
+                    message_box(stdscr, "Управление сервисами требует запуска через sudo.", "Только чтение")
             elif ch in (ord("e"), ord("E")):
-                action_toggle_enabled(stdscr, unit)
-                rows = collect_rows()
+                if can_manage:
+                    action_toggle_enabled(stdscr, unit)
+                    all_rows = collect_rows()
+                    rows = filter_rows(all_rows, filter_query)
+                else:
+                    message_box(stdscr, "Изменение автозапуска требует запуска через sudo.", "Только чтение")
             elif ch in (ord("i"), ord("I")):
-                action_edit_description(stdscr, unit)
-                rows = collect_rows()
+                if can_manage:
+                    action_edit_description(stdscr, unit)
+                    all_rows = collect_rows()
+                    rows = filter_rows(all_rows, filter_query)
+                else:
+                    message_box(stdscr, "Редактирование заметок требует запуска через sudo.", "Только чтение")
             elif ch in (ord("l"), ord("L")):
                 show_logs(stdscr, unit)
             elif ch in (curses.KEY_DC, ord("x"), ord("X")):
-                action_remove(stdscr, unit)
-                rows = collect_rows()
-                selected = min(selected, max(0, len(rows) - 1))
+                if can_manage:
+                    action_remove(stdscr, unit)
+                    all_rows = collect_rows()
+                    rows = filter_rows(all_rows, filter_query)
+                    selected = min(selected, max(0, len(rows) - 1))
+                else:
+                    message_box(stdscr, "Удаление сервисов требует запуска через sudo.", "Только чтение")
 
 
 def cli_report(no_color=False):
@@ -981,7 +1032,8 @@ def cli_report(no_color=False):
 
     units = list_bot_units()
     if not units:
-        print(f"{YELLOW}Сервисы с префиксами {", ".join(BOT_PREFIXES)} не найдены.{NC}")
+        prefixes = ", ".join(BOT_PREFIXES)
+        print(f"{YELLOW}Сервисы с префиксами {prefixes} не найдены.{NC}")
         return
 
     for unit in units:
