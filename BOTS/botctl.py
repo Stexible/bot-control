@@ -1845,7 +1845,7 @@ def main(stdscr):
                             ch = curses.KEY_F0 + (index + 1)
                         else:
                             continue
-                    elif 6 <= my < screen_y - 7 and mx < (int(screen_x * 0.58) if screen_x >= 100 else screen_x):
+                    elif 6 <= my < screen_y - 8 and mx < (int(screen_x * 0.58) if screen_x >= 100 else screen_x):
                         clicked = top + my - 6
                         if 0 <= clicked < len(rows):
                             selected = clicked
