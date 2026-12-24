@@ -510,23 +510,6 @@ def _read_text_field(win, y, x, maxlen, initial=""):
         except curses.error:
             continue
 
-        if ch == curses.KEY_MOUSE:
-            event = mouse_event(win)
-            if not event:
-                continue
-            mx, my, state = event
-            wheel = mouse_wheel(state)
-            if wheel:
-                idx = max(0, min(max(0, len(filtered) - 1), idx + wheel))
-                continue
-            if mouse_button1(state) and 3 <= my < 3 + visible and 1 <= mx < width - 1:
-                clicked_idx = top + my - 3
-                if clicked_idx < len(filtered):
-                    idx = clicked_idx
-                    if mouse_double_click(state):
-                        return filtered[idx][0]
-            continue
-
         if isinstance(ch, str):
             code = ord(ch) if len(ch) == 1 else -1
             if code in (10, 13):  # Enter
@@ -762,6 +745,23 @@ def select_from_list(stdscr, title, items):
         try:
             ch = win.get_wch()
         except curses.error:
+            continue
+
+        if ch == curses.KEY_MOUSE:
+            event = mouse_event(win)
+            if not event:
+                continue
+            mx, my, state = event
+            wheel = mouse_wheel(state)
+            if wheel:
+                idx = max(0, min(max(0, len(filtered) - 1), idx + wheel))
+                continue
+            if mouse_button1(state) and 3 <= my < 3 + visible and 1 <= mx < width - 1:
+                clicked_idx = top + my - 3
+                if clicked_idx < len(filtered):
+                    idx = clicked_idx
+                    if mouse_double_click(state):
+                        return filtered[idx][0]
             continue
 
         if isinstance(ch, str):
