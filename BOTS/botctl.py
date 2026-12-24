@@ -234,6 +234,7 @@ COLOR_HEADER = 5
 COLOR_SELECTED = 6
 COLOR_DIM = 7
 COLOR_SHADOW = 8
+COLOR_FKEY = 9
 
 
 def init_colors():
@@ -247,6 +248,37 @@ def init_colors():
     curses.init_pair(COLOR_SELECTED, curses.COLOR_BLACK, curses.COLOR_WHITE)
     curses.init_pair(COLOR_DIM, curses.COLOR_WHITE, -1)
     curses.init_pair(COLOR_SHADOW, curses.COLOR_BLACK, curses.COLOR_BLACK)
+    curses.init_pair(COLOR_FKEY, curses.COLOR_WHITE, curses.COLOR_BLUE)
+
+
+def mouse_event(win):
+    """Возвращает координаты мыши относительно окна и маску события."""
+    try:
+        _, mx, my, _, state = curses.getmouse()
+        by, bx = win.getbegyx()
+        return mx - bx, my - by, state
+    except curses.error:
+        return None
+
+
+def mouse_wheel(state):
+    up = state & (getattr(curses, "BUTTON4_PRESSED", 0) |
+                  getattr(curses, "BUTTON4_CLICKED", 0))
+    down = state & (getattr(curses, "BUTTON5_PRESSED", 0) |
+                    getattr(curses, "BUTTON5_CLICKED", 0))
+    return -1 if up else (1 if down else 0)
+
+
+def mouse_button1(state):
+    return bool(state & (
+        getattr(curses, "BUTTON1_PRESSED", 0) |
+        getattr(curses, "BUTTON1_CLICKED", 0) |
+        getattr(curses, "BUTTON1_DOUBLE_CLICKED", 0)
+    ))
+
+
+def mouse_double_click(state):
+    return bool(state & getattr(curses, "BUTTON1_DOUBLE_CLICKED", 0))
 
 
 def centered_win(stdscr, height, width, title=""):
@@ -469,6 +501,23 @@ def _read_text_field(win, y, x, maxlen, initial=""):
         try:
             ch = win.get_wch()
         except curses.error:
+            continue
+
+        if ch == curses.KEY_MOUSE:
+            event = mouse_event(win)
+            if not event:
+                continue
+            mx, my, state = event
+            wheel = mouse_wheel(state)
+            if wheel:
+                idx = max(0, min(max(0, len(filtered) - 1), idx + wheel))
+                continue
+            if mouse_button1(state) and 3 <= my < 3 + visible and 1 <= mx < width - 1:
+                clicked_idx = top + my - 3
+                if clicked_idx < len(filtered):
+                    idx = clicked_idx
+                    if mouse_double_click(state):
+                        return filtered[idx][0]
             continue
 
         if isinstance(ch, str):
@@ -821,6 +870,27 @@ def browse_path(stdscr, title, start_path="/", select_directory=False):
         win.refresh()
 
         ch = win.getch()
+        if ch == curses.KEY_MOUSE:
+            event = mouse_event(win)
+            if not event:
+                continue
+            mx, my, state = event
+            wheel = mouse_wheel(state)
+            if wheel:
+                selected = max(0, min(len(entries) - 1, selected + wheel))
+                continue
+            if mouse_button1(state) and 2 <= my < 2 + visible and 1 <= mx < width - 1:
+                clicked = top + my - 2
+                if clicked < len(entries):
+                    selected = clicked
+                    if mouse_double_click(state):
+                        ch = curses.KEY_ENTER
+                    else:
+                        continue
+                else:
+                    continue
+            else:
+                continue
         if ch in (27, ord("q"), ord("Q")):
             return None
         if ch in (curses.KEY_UP, ord("k")):
@@ -956,8 +1026,22 @@ def show_logs(stdscr, unit):
 # Действия
 # ---------------------------------------------------------------------------
 
+def recent_log_lines(unit, count=8):
+    """Последние строки журнала сервиса для карточки свойств."""
+    try:
+        result = subprocess.run(
+            ["journalctl", "-u", unit, "-n", str(count), "--no-pager", "-o", "short-iso"],
+            capture_output=True, text=True, timeout=5
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return [f"Журнал недоступен: {exc}"]
+    if result.returncode != 0:
+        return [f"Журнал недоступен: {result.stderr.strip() or result.returncode}"]
+    return result.stdout.splitlines()[-count:] or ["(записей пока нет)"]
+
+
 def show_details(stdscr, unit):
-    """Карточка свойств systemd-unit с прокруткой."""
+    """Карточка свойств systemd-unit и последние строки журнала с прокруткой."""
     properties = (
         "Description", "ActiveState", "SubState", "UnitFileState",
         "FragmentPath", "User", "Group", "WorkingDirectory",
@@ -1002,6 +1086,9 @@ def show_details(stdscr, unit):
                 value = f"{int(value) / (1024 * 1024):.1f} MiB"
             entries.append((label, value))
 
+    entries.append(("ПОСЛЕДНИЕ ЗАПИСИ ЖУРНАЛА", ""))
+    entries.extend(("", line) for line in recent_log_lines(unit, 8))
+
     max_y, max_x = stdscr.getmaxyx()
     height = max(8, max_y - 4)
     width = max(40, max_x - 8)
@@ -1020,6 +1107,12 @@ def show_details(stdscr, unit):
                 break
             label, value = entries[i]
             label_w = min(22, max(14, width // 4))
+            if label == "ПОСЛЕДНИЕ ЗАПИСИ ЖУРНАЛА":
+                win.addstr(y, 2, label[:width - 4], curses.color_pair(COLOR_ENABLED) | curses.A_BOLD)
+                continue
+            if not label:
+                win.addstr(y, 2, str(value)[:width - 4], curses.A_NORMAL)
+                continue
             win.addstr(y, 2, label[:label_w].ljust(label_w), curses.A_DIM)
             color = curses.A_BOLD
             if label == "Состояние":
@@ -1136,13 +1229,15 @@ def action_remove(stdscr, unit):
 
 def action_edit_aliases(stdscr, unit):
     current = read_aliases(unit)
-    height, width = 5, 68
+    height, width = 8, 76
     win = centered_win(stdscr, height, width, "Алиасы службы")
-    win.addstr(1, 2, "Дополнительные имена для поиска этой службы:")
-    win.addstr(2, 2, "Через запятую. Например: почта, mail, mailer")
-    win.addstr(3, 2, "Enter — сохранить; пустая строка — удалить алиасы; Esc — отмена.")
+    win.addstr(1, 2, "Алиасы — дополнительные имена, по которым можно найти эту службу.")
+    win.addstr(2, 2, "Они участвуют в поиске, но не переименовывают systemd-unit")
+    win.addstr(3, 2, "и не создают новые службы. Несколько имён разделяйте запятыми:")
+    win.addstr(4, 2, "например: почта, mail, mailer")
+    win.addstr(6, 2, "Enter — сохранить · пустая строка — удалить · Esc — отмена", curses.A_DIM)
     win.refresh()
-    raw = _read_text_field(win, 2, 4, width - 6, ", ".join(current))
+    raw = _read_text_field(win, 5, 4, width - 6, ", ".join(current))
     if raw is None:
         return
     raw = raw.strip()
@@ -1301,11 +1396,27 @@ def action_new_bot(stdscr):
 
 def action_adopt(stdscr):
     all_units = [u for u in list_all_service_units() if not is_bot_unit(u)]
-    idx = select_from_list(stdscr, "Выберите сервис для 'усыновления'", all_units)
+    choices = ["[Обзор] Выбрать unit-файл в " + UNIT_DIR] + all_units
+    idx = select_from_list(stdscr, "Выберите сервис для 'усыновления'", choices)
     if idx is None:
         return
-    old_unit = all_units[idx]
-    old_path = os.path.join(UNIT_DIR, old_unit)
+    if idx == 0:
+        selected_path = browse_path(stdscr, "Обзор unit-файлов", UNIT_DIR)
+        if selected_path is None:
+            return
+        old_unit = os.path.basename(selected_path)
+        if not old_unit.endswith(".service") or old_unit not in all_units:
+            message_box(stdscr, "Выберите существующий загруженный systemd-файл с расширением .service.", "Неподходящий файл")
+            return
+        # Не позволяем через обзор удалить или перезаписать unit вне каталога,
+        # которым управляет botctl. Внешние системные unit остаются нетронутыми.
+        if os.path.dirname(os.path.abspath(selected_path)) != os.path.abspath(UNIT_DIR):
+            message_box(stdscr, "Для усыновления через обзор выберите unit непосредственно из " + UNIT_DIR + ".", "Недопустимый путь")
+            return
+        old_path = selected_path
+    else:
+        old_unit = all_units[idx - 1]
+        old_path = os.path.join(UNIT_DIR, old_unit)
     if not os.path.isfile(old_path):
         message_box(stdscr, "Файл юнита не найден на диске (возможно, генерируется динамически).", "Ошибка")
         return
@@ -1504,16 +1615,27 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
     stdscr.box()
     title = " BOT-CONTROL  /  SYSTEMD DASHBOARD "
     stdscr.addstr(1, 2, title[:max_x - 5], curses.color_pair(COLOR_HEADER) | curses.A_BOLD)
-    if max_x >= 72:
-        stdscr.addstr(1, max_x - 22, " LIVE  •  TUI ", curses.color_pair(COLOR_ACTIVE) | curses.A_BOLD)
+    if max_x >= 90:
+        stdscr.addstr(1, max_x - 17, " LIVE · TUI ", curses.color_pair(COLOR_ACTIVE) | curses.A_BOLD)
 
     active_count = sum(1 for r in rows if r["active"] == "active")
     failed_count = sum(1 for r in rows if r["active"] == "failed")
-    summary = f" СЕРВИСЫ {len(rows)}   РАБОТАЮТ {active_count}   ОШИБКИ {failed_count} "
-    stdscr.addstr(2, 2, summary[:max_x - 4], curses.A_BOLD)
-    filter_label = f"⌕ ФИЛЬТР: {filter_query}" if filter_query else "⌕ ФИЛЬТР: нет   (/ поиск · F сбросить)"
+    # Равномерно разделённые показатели вместо длинной слитной строки.
+    stats = [
+        (f"СЕРВИСЫ  {len(rows)}", curses.A_BOLD),
+        (f"РАБОТАЮТ  {active_count}", curses.color_pair(COLOR_ACTIVE) | curses.A_BOLD),
+        (f"ОШИБКИ  {failed_count}", curses.color_pair(COLOR_FAILED) | curses.A_BOLD),
+    ]
+    x = 2
+    for label, attr in stats:
+        if x >= max_x - 4:
+            break
+        stdscr.addstr(2, x, label[:max_x - x - 2], attr)
+        x += len(label) + 4
+    filter_label = (f"ПОИСК: {filter_query}" if filter_query
+                    else "ПОИСК: нет   ·   / открыть   ·   F сбросить")
     stdscr.addstr(3, 2, filter_label[:max_x - 4],
-                  curses.color_pair(COLOR_ENABLED) if filter_query else curses.A_DIM)
+                  curses.color_pair(COLOR_ENABLED) | curses.A_BOLD if filter_query else curses.A_DIM)
     stdscr.hline(4, 1, curses.ACS_HLINE, max_x - 2)
 
     if wide:
@@ -1627,7 +1749,7 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
         col = 2 + (i % 6) * cell_w
         try:
             stdscr.addstr(row, col, f" {key} {label} "[:cell_w].ljust(cell_w),
-                          curses.A_REVERSE | curses.A_BOLD)
+                          curses.color_pair(COLOR_FKEY) | curses.A_BOLD)
         except curses.error:
             pass
     stdscr.refresh()
