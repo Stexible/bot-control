@@ -442,6 +442,10 @@ def wait_for_active_state(stdscr, unit, message=None, timeout=5.0):
 
 def confirm(stdscr, text, title="Подтвердите"):
     lines = textwrap.wrap(text, 60)
+    max_y, _ = stdscr.getmaxyx()
+    max_lines = max(1, max_y - 11)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines - 1] + ["…"]
     height = len(lines) + 4
     width = max(len(title) + 6, max((len(l) for l in lines), default=20) + 4, 30)
     win = centered_win(stdscr, height, width, title)
