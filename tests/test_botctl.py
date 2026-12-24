@@ -1,5 +1,6 @@
 import importlib.util
 import pathlib
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -51,6 +52,30 @@ class BotCtlHelpersTest(unittest.TestCase):
             self.assertEqual(botctl.note_path("bot-mail.service"), "/tmp/botctl-test-notes/mail.md")
             self.assertEqual(botctl.note_path("bot_mail.service"), "/tmp/botctl-test-notes/bot_mail.md")
             self.assertEqual(botctl.note_path("bot.mail.service"), "/tmp/botctl-test-notes/bot.mail.md")
+
+
+    def test_directory_listing_hides_dotfiles_and_sorts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "z-folder").mkdir()
+            (root / "A-folder").mkdir()
+            (root / "b.txt").write_text("b")
+            (root / ".hidden").write_text("hidden")
+            dirs, files = botctl.list_directory_entries(tmp)
+            self.assertEqual(dirs, ["A-folder", "z-folder"])
+            self.assertEqual(files, ["b.txt"])
+            dirs, files = botctl.list_directory_entries(tmp, show_hidden=True)
+            self.assertEqual(files, [".hidden", "b.txt"])
+
+    def test_directory_listing_can_return_only_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "folder").mkdir()
+            (root / "file.txt").write_text("data")
+            dirs, files = botctl.list_directory_entries(tmp, directories_only=True)
+            self.assertEqual(dirs, ["folder"])
+            self.assertEqual(files, [])
+
 
 
 if __name__ == "__main__":
