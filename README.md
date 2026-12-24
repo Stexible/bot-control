@@ -20,6 +20,7 @@ TUI-менеджер ботов на базе systemd + загрузочное �
 | Список всех ботов | — | Таблица с именем, статусом, автозапуском и описанием |
 | Запуск / Остановка | `Enter` / `Space` | Переключение состояния сервиса |
 | Автозапуск вкл/выкл | `E` | `systemctl enable` / `disable` |
+| Просмотр деталей | `D` | PID, память, число перезапусков, путь unit и параметры состояния |
 | Просмотр логов | `L` | Последние 300 строк из journalctl |
 | Описание бота | `I` | Редактор заметок (Markdown, `/etc/mybots/notes/`) |
 | Создать нового бота | `N` | Пошаговый мастер с генерацией unit-файла |
@@ -144,6 +145,7 @@ A toolkit for managing bot processes (Telegram, Discord, etc.) as systemd servic
 | List all bots | — | Table with name, status, auto-start, and description |
 | Start / Stop | `Enter` / `Space` | Toggle service state |
 | Toggle auto-start | `E` | `systemctl enable` / `disable` |
+| Service details | `D` | PID, memory, restart count, unit path, and runtime state |
 | View logs | `L` | Last 300 lines from journalctl |
 | Bot description | `I` | Markdown notes editor (`/etc/mybots/notes/`) |
 | Create new bot | `N` | Step-by-step wizard with unit file generation |
