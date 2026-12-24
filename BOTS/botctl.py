@@ -157,7 +157,7 @@ def parse_aliases(value):
         alias = item.strip()
         if not alias:
             continue
-        if len(alias) > 40 or re.search(r"[\\x00-\\x1f\\x7f,]", alias):
+        if len(alias) > 40 or re.search(r"[\x00-\x1f\x7f,]", alias):
             raise ValueError(f"Некорректный алиас: {alias!r}")
         folded = alias.casefold()
         if folded not in seen:
@@ -201,7 +201,7 @@ def write_aliases(unit, aliases):
         ) as f:
             temp_path = f.name
             json.dump(data, f, ensure_ascii=False, indent=2)
-            f.write("\\n")
+            f.write("\n")
         os.replace(temp_path, ALIASES_FILE)
     finally:
         if temp_path and os.path.exists(temp_path):
