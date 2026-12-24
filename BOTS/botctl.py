@@ -813,18 +813,33 @@ def action_adopt(stdscr):
     old_was_active = get_active_state(old_unit) == "active"
 
     def rollback_new_unit():
-        systemctl("stop", new_unit)
-        systemctl("disable", new_unit)
+        problems = []
         if os.path.exists(new_path):
-            os.remove(new_path)
-        systemctl("daemon-reload")
+            for verb in ("stop", "disable"):
+                result = systemctl(verb, new_unit)
+                if result.returncode != 0 and verb == "stop":
+                    problems.append(f"{verb} {new_unit}: {result.stderr.strip()}")
+            try:
+                os.remove(new_path)
+            except OSError as exc:
+                problems.append(f"не удалось удалить {new_path}: {exc}")
+        result = systemctl("daemon-reload")
+        if result.returncode != 0:
+            problems.append(f"daemon-reload: {result.stderr.strip()}")
         if old_was_active:
-            systemctl("start", old_unit)
+            result = systemctl("start", old_unit)
+            if result.returncode != 0:
+                problems.append(f"не удалось восстановить {old_unit}: {result.stderr.strip()}")
+        return "; ".join(problems)
 
     def do_adopt():
         try:
             with open(new_path, "x", encoding="utf-8") as f:
                 f.write("\n".join(out_lines) + "\n")
+
+            result = run(["systemd-analyze", "verify", new_path])
+            if result.returncode != 0:
+                raise RuntimeError(f"Проверка нового unit не пройдена: {result.stderr.strip()}")
 
             result = systemctl("daemon-reload")
             if result.returncode != 0:
@@ -842,37 +857,39 @@ def action_adopt(stdscr):
             result = systemctl("start", new_unit)
             if result.returncode != 0:
                 raise RuntimeError(f"Не удалось запустить {new_unit}: {result.stderr.strip()}")
-        except Exception:
-            rollback_new_unit()
+        except Exception as exc:
+            rollback_problem = rollback_new_unit()
+            if rollback_problem:
+                raise RuntimeError(f"{exc}\\nПроблемы отката: {rollback_problem}") from exc
             raise
 
     try:
         run_with_progress(stdscr, f"Переношу {old_unit} в {new_unit}...", do_adopt)
     except Exception as exc:
-        message_box(stdscr, f"{exc}\n\nИсходный сервис сохранён; выполнена попытка восстановить его работу.", "Усыновление отменено")
+        message_box(stdscr, f"{exc}\\n\\nИсходный unit сохранён; откат выполнен насколько возможно.", "Усыновление отменено")
         return
 
     state = wait_for_active_state(stdscr, new_unit, f"Проверяю запуск {new_unit}...", timeout=5.0)
     if state != "active":
-        rollback_new_unit()
-        message_box(stdscr,
-                    f"{new_unit} не запустился (state={state}).\n"
-                    f"Новый unit удалён; исходный сервис восстановлен.",
-                    "Усыновление отменено")
+        rollback_problem = rollback_new_unit()
+        detail = f"Откат: {rollback_problem}" if rollback_problem else "Новый unit удалён, исходный сервис восстановлен."
+        message_box(stdscr, f"{new_unit} не запустился (state={state}).\\n{detail}", "Усыновление отменено")
         return
 
     write_note(new_unit, f"# {name}\n\nОписание: {desc}\nУсыновлён из: {old_unit}\nДата: {datetime.now():%Y-%m-%d}\n")
 
+    old_disable_ok = True
     if was_enabled:
         result = systemctl("disable", old_unit)
         if result.returncode != 0:
+            old_disable_ok = False
             message_box(stdscr,
-                        f"{new_unit} работает, но автозапуск старого {old_unit} отключить не удалось.\n"
-                        f"Проверьте его вручную, чтобы оба сервиса не стартовали после перезагрузки.\n"
+                        f"{new_unit} работает, но автозапуск старого {old_unit} отключить не удалось.\\n"
+                        "Старый unit нельзя удалять автоматически: сначала устраните эту проблему.\\n"
                         f"{result.stderr.strip()}",
                         "Нужно внимание")
 
-    if confirm(stdscr,
+    if old_disable_ok and confirm(stdscr,
                f"{new_unit} успешно запущен.\n"
                f"Удалить старый unit-файл {old_unit}?\n"
                f"Перед удалением он будет сохранён в резервную копию.",
@@ -897,10 +914,10 @@ def action_adopt(stdscr):
         except Exception as exc:
             message_box(stdscr, str(exc), "Старый unit сохранён")
     else:
-        message_box(stdscr,
-                    f"Готово: {old_unit} заменён на {new_unit}.\n"
-                    f"Старый unit-файл оставлен на диске и отключён от автозапуска (если был включён).",
-                    "Готово")
+        suffix = (" Старый unit оставлен включённым: проверьте автозапуск вручную."
+                  if not old_disable_ok else
+                  " Старый unit-файл оставлен на диске и отключён от автозапуска (если был включён).")
+        message_box(stdscr, f"Готово: {old_unit} заменён на {new_unit}.{suffix}", "Готово")
 
 
 # ---------------------------------------------------------------------------
