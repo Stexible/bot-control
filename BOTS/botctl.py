@@ -1730,32 +1730,27 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
                 ("АЛИАСЫ", ", ".join(current.get("aliases", [])) or "Не заданы"),
                 ("ОПИСАНИЕ", current["desc"] or "Нет описания"),
             ]
-            log_header_y = footer_top - 9
+            log_header_y = footer_top - 8
             y = 7
             for label, value in details:
-                if y >= log_header_y - 2:
+                if y >= log_header_y - 1:
                     break
-                stdscr.addstr(y, panel_x, label, curses.A_DIM)
-                y += 1
-                if y >= log_header_y - 2:
-                    break
-                attr = curses.color_pair(state_color) | curses.A_BOLD if label == "СОСТОЯНИЕ" else curses.A_BOLD
-                text_value = str(value)
-                chunks = textwrap.wrap(text_value, max(8, panel_w - 2)) or [""]
+                text_value = f"{label}: {value}"
+                chunks = textwrap.wrap(text_value, max(8, panel_w)) or [""]
+                attr = curses.color_pair(state_color) | curses.A_BOLD if label == "СОСТОЯНИЕ" else curses.A_NORMAL
                 for chunk in chunks:
-                    if y >= max_y - 5:
+                    if y >= log_header_y - 1:
                         break
                     stdscr.addstr(y, panel_x, chunk[:panel_w], attr)
                     y += 1
-                y += 1
             # Журнал закреплён внизу панели. Текст активной службы светлый,
             # неактивной — приглушённый; детали выше не перекрывают этот блок.
             if log_header_y > 7:
                 stdscr.addstr(log_header_y, panel_x, "ПОСЛЕДНИЕ СТРОКИ ЖУРНАЛА",
                               curses.A_BOLD | curses.A_UNDERLINE)
                 log_attr = curses.A_NORMAL if state == "active" else curses.A_DIM
-                log_lines = recent_log_lines(current["unit"], 6)
-                for offset, line in enumerate(log_lines[:6], start=1):
+                log_lines = recent_log_lines(current["unit"], 5)
+                for offset, line in enumerate(log_lines[:5], start=1):
                     log_y = log_header_y + offset
                     if log_y >= footer_top - 1:
                         break
