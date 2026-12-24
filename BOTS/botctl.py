@@ -647,6 +647,16 @@ def action_toggle_active(stdscr, unit):
         wait_for_active_state(stdscr, unit, f"Проверяю запуск {unit}...", timeout=3.0)
 
 
+def action_restart(stdscr, unit):
+    result = run_with_progress(stdscr, f"Перезапускаю {unit}...", systemctl, "restart", unit)
+    if result.returncode != 0:
+        message_box(stdscr, f"Ошибка перезапуска:\n{result.stderr.strip()}", "Не удалось выполнить")
+        return
+    state = wait_for_active_state(stdscr, unit, f"Проверяю {unit}...", timeout=5.0)
+    if state != "active":
+        message_box(stdscr, f"{unit} после перезапуска не стал active (state={state}). Посмотрите журнал клавишей L.", "Проблема запуска")
+
+
 def action_toggle_enabled(stdscr, unit):
     state = get_enabled_state(unit)
     verb = "disable" if is_enabled_state(state) else "enable"
@@ -1072,7 +1082,7 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
                           line_attr if i == selected else enabled_attr)
             stdscr.addstr(y, col_name + col_active + col_enabled + 3, desc_s, line_attr)
 
-    footer1 = "[Enter/Space] Старт/Стоп  [E] Автозапуск  [D] Детали  [I] Заметка  [L] Логи"
+    footer1 = "[Enter] Старт/Стоп  [P] Перезапуск  [E] Автозапуск  [D] Детали  [I] Заметка  [L] Логи"
     footer2 = "[/] Фильтр  [F] Сброс  [N] Новый  [A] Усыновить  [X] Удалить  [R] Обновить  [Q] Выход"
     stdscr.addstr(max_y - 2, 0, footer1[:max_x - 1], curses.A_REVERSE)
     stdscr.addstr(max_y - 1, 0, footer2[:max_x - 1], curses.A_REVERSE)
@@ -1159,6 +1169,14 @@ def main(stdscr):
                     selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Управление сервисами требует запуска через sudo.", "Только чтение")
+            elif ch in (ord("p"), ord("P")):
+                if can_manage:
+                    action_restart(stdscr, unit)
+                    all_rows = collect_rows()
+                    rows = filter_rows(all_rows, filter_query)
+                    selected = min(selected, max(0, len(rows) - 1))
+                else:
+                    message_box(stdscr, "Перезапуск сервисов требует запуска через sudo.", "Только чтение")
             elif ch in (ord("e"), ord("E")):
                 if can_manage:
                     action_toggle_enabled(stdscr, unit)
