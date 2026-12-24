@@ -170,6 +170,7 @@ COLOR_ENABLED = 4
 COLOR_HEADER = 5
 COLOR_SELECTED = 6
 COLOR_DIM = 7
+COLOR_SHADOW = 8
 
 
 def init_colors():
@@ -182,12 +183,33 @@ def init_colors():
     curses.init_pair(COLOR_HEADER, curses.COLOR_BLACK, curses.COLOR_CYAN)
     curses.init_pair(COLOR_SELECTED, curses.COLOR_BLACK, curses.COLOR_WHITE)
     curses.init_pair(COLOR_DIM, curses.COLOR_WHITE, -1)
+    curses.init_pair(COLOR_SHADOW, curses.COLOR_BLACK, curses.COLOR_BLACK)
 
 
 def centered_win(stdscr, height, width, title=""):
     max_y, max_x = stdscr.getmaxyx()
+    height = min(height, max(3, max_y - 2))
+    width = min(width, max(8, max_x - 2))
     y = max(0, (max_y - height) // 2)
     x = max(0, (max_x - width) // 2)
+    for row in range(max_y):
+        try:
+            stdscr.chgat(row, 0, max_x, curses.A_DIM)
+        except curses.error:
+            pass
+    stdscr.refresh()
+    shadow_y = min(max(0, y + 1), max(0, max_y - 1))
+    shadow_x = min(max(0, x + 2), max(0, max_x - 1))
+    shadow_h = min(height, max_y - shadow_y)
+    shadow_w = min(width, max_x - shadow_x)
+    try:
+        shadow = curses.newwin(shadow_h, shadow_w, shadow_y, shadow_x)
+        for row in range(shadow_h):
+            shadow.addstr(row, 0, " " * max(1, shadow_w - 1),
+                          curses.color_pair(COLOR_SHADOW) | curses.A_DIM)
+        shadow.refresh()
+    except curses.error:
+        pass
     win = curses.newwin(height, width, y, x)
     win.keypad(True)
     win.box()
@@ -300,7 +322,9 @@ def show_help(stdscr):
         ("Enter / Space", "Запустить или остановить службу"),
         ("P", "Перезапустить службу"),
         ("D", "Подробные свойства systemd"),
-        ("L", "Журнал службы (journalctl)"),
+        ("L / F5", "Живой журнал службы (journalctl)"),
+        ("F1–F12", "Действия через нижнюю панель"),
+        ("Мышь", "Выбор службы и нажатие кнопок нижней панели"),
         ("E", "Включить или отключить автозапуск"),
         ("I", "Изменить заметку / описание"),
         ("X / Delete", "Удалить управляемую службу"),
@@ -779,33 +803,89 @@ def choose_path(stdscr, title, initial, start_path, select_directory=False):
     return prompt_line(stdscr, title, initial)
 
 def show_logs(stdscr, unit):
-    result = run(["journalctl", "-u", unit, "-n", "300", "--no-pager"])
-    lines = result.stdout.splitlines() or ["(нет записей в журнале)"]
-    max_y, max_x = stdscr.getmaxyx()
-    pad = curses.newpad(max(len(lines) + 1, max_y), max_x)
-    for i, line in enumerate(lines):
-        try:
-            pad.addstr(i, 0, line[: max_x - 1])
-        except curses.error:
-            pass
-    top = max(0, len(lines) - (max_y - 3))
-    while True:
-        stdscr.addstr(max_y - 1, 0,
-                       f" Логи {unit} — ↑/↓ прокрутка, q выход ".ljust(max_x - 1),
-                       curses.color_pair(COLOR_HEADER))
+    """Живой просмотр journalctl с автообновлением и ручной прокруткой."""
+    limit = 500
+    top = 0
+    follow = True
+    last_refresh = 0.0
+
+    def refresh_logs():
+        result = subprocess.run(
+            ["journalctl", "-u", unit, "-n", str(limit), "--no-pager", "-o", "short-iso"],
+            capture_output=True, text=True, timeout=5
+        )
+        if result.returncode != 0:
+            return [f"Ошибка journalctl: {result.stderr.strip() or result.returncode}"]
+        return result.stdout.splitlines() or ["(нет записей в журнале)"]
+
+    try:
+        lines = refresh_logs()
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        lines = [f"Не удалось прочитать журнал: {exc}"]
+
+    stdscr.timeout(500)
+    try:
+        while True:
+            max_y, max_x = stdscr.getmaxyx()
+            visible = max(1, max_y - 3)
+            if follow:
+                top = max(0, len(lines) - visible)
+            top = max(0, min(top, max(0, len(lines) - visible)))
+            stdscr.erase()
+            stdscr.addstr(0, 1, f" ЖУРНАЛ · {unit} "[:max_x - 2], curses.A_BOLD)
+            for row in range(visible):
+                index = top + row
+                if index >= len(lines):
+                    break
+                try:
+                    stdscr.addstr(1 + row, 0, lines[index][:max_x - 1])
+                except curses.error:
+                    pass
+            status = "LIVE" if follow else "ПАУЗА"
+            footer = f" {status} · ↑/↓ прокрутка · PgUp/PgDn · G вниз · R обновить · Q назад "
+            stdscr.addstr(max_y - 1, 0, footer[:max_x - 1].ljust(max_x - 1),
+                          curses.color_pair(COLOR_HEADER) | curses.A_BOLD)
+            stdscr.refresh()
+            now = time.monotonic()
+            if now - last_refresh >= 2.0:
+                was_at_bottom = top >= max(0, len(lines) - visible)
+                try:
+                    lines = refresh_logs()
+                    if was_at_bottom:
+                        follow = True
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    lines = [f"Ошибка обновления: {exc}"]
+                last_refresh = now
+            ch = stdscr.getch()
+            if ch == -1:
+                continue
+            if ch in (ord("q"), ord("Q"), 27):
+                return
+            elif ch == curses.KEY_UP:
+                follow = False
+                top = max(0, top - 1)
+            elif ch == curses.KEY_DOWN:
+                top = min(max(0, len(lines) - visible), top + 1)
+                follow = top >= max(0, len(lines) - visible)
+            elif ch == curses.KEY_NPAGE:
+                top = min(max(0, len(lines) - visible), top + visible)
+                follow = top >= max(0, len(lines) - visible)
+            elif ch == curses.KEY_PPAGE:
+                follow = False
+                top = max(0, top - visible)
+            elif ch in (ord("g"), ord("G")):
+                follow = True
+                top = max(0, len(lines) - visible)
+            elif ch in (ord("r"), ord("R")):
+                try:
+                    lines = refresh_logs()
+                    last_refresh = time.monotonic()
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    lines = [f"Ошибка обновления: {exc}"]
+    finally:
+        stdscr.timeout(-1)
+        stdscr.erase()
         stdscr.refresh()
-        pad.refresh(top, 0, 0, 0, max_y - 2, max_x - 1)
-        ch = stdscr.getch()
-        if ch in (ord("q"), 27):
-            return
-        elif ch == curses.KEY_UP:
-            top = max(0, top - 1)
-        elif ch == curses.KEY_DOWN:
-            top = min(max(0, len(lines) - (max_y - 2)), top + 1)
-        elif ch == curses.KEY_NPAGE:
-            top = min(max(0, len(lines) - (max_y - 2)), top + (max_y - 2))
-        elif ch == curses.KEY_PPAGE:
-            top = max(0, top - (max_y - 2))
 
 
 # ---------------------------------------------------------------------------
@@ -1433,10 +1513,21 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
 
     footer_y = max_y - 3
     stdscr.hline(footer_y, 1, curses.ACS_HLINE, max_x - 2)
-    footer1 = " ENTER Старт/Стоп   P Перезапуск   D Детали   L Журнал   E Автозапуск   I Заметка"
-    footer2 = " / Поиск   N Новый   A Усыновить   X Удалить   R Обновить   Q Выход "
-    stdscr.addstr(max_y - 2, 2, footer1[:max_x - 4], curses.A_REVERSE)
-    stdscr.addstr(max_y - 1, 2, footer2[:max_x - 4], curses.A_REVERSE)
+    buttons = [
+        ("F1", "Помощь"), ("F2", "Старт/Стоп"), ("F3", "Рестарт"),
+        ("F4", "Детали"), ("F5", "Журнал"), ("F6", "Автозапуск"),
+        ("F7", "Заметка"), ("F8", "Поиск"), ("F9", "Новый"),
+        ("F10", "Усыновить"), ("F11", "Удалить"), ("F12", "Выход"),
+    ]
+    cell_w = max(1, (max_x - 4) // 6)
+    for i, (key, label) in enumerate(buttons):
+        row = max_y - 2 + i // 6
+        col = 2 + (i % 6) * cell_w
+        try:
+            stdscr.addstr(row, col, f" {key} {label} "[:cell_w].ljust(cell_w),
+                          curses.A_REVERSE | curses.A_BOLD)
+        except curses.error:
+            pass
     stdscr.refresh()
     return top
 
@@ -1444,6 +1535,10 @@ def main(stdscr):
     curses.curs_set(0)
     init_colors()
     stdscr.keypad(True)
+    try:
+        curses.mousemask(curses.ALL_MOUSE_EVENTS)
+    except curses.error:
+        pass
 
     if os.geteuid() != 0:
         message_box(stdscr,
@@ -1467,12 +1562,57 @@ def main(stdscr):
     while True:
         top = draw_table(stdscr, rows, selected, top, filter_query)
         ch = stdscr.getch()
+        if ch == curses.KEY_MOUSE:
+            try:
+                _, mx, my, _, state = curses.getmouse()
+                if state & getattr(curses, "BUTTON1_CLICKED", 0):
+                    screen_y, screen_x = stdscr.getmaxyx()
+                    if my in (screen_y - 2, screen_y - 1):
+                        cell_w = max(1, (screen_x - 4) // 6)
+                        col = (mx - 2) // cell_w
+                        row = my - (screen_y - 2)
+                        index = row * 6 + col
+                        if 0 <= index < 12:
+                            ch = curses.KEY_F(index + 1)
+                        else:
+                            continue
+                    elif 6 <= my < screen_y - 3 and mx < (int(screen_x * 0.58) if screen_x >= 100 else screen_x):
+                        clicked = top + my - 6
+                        if 0 <= clicked < len(rows):
+                            selected = clicked
+                        continue
+                    else:
+                        continue
+                else:
+                    continue
+            except curses.error:
+                continue
 
-        if ch in (ord("q"), ord("Q")):
+        if ch in (ord("q"), ord("Q"), curses.KEY_F(12)):
             break
 
         elif ch in (curses.KEY_F1, ord("?")):
             show_help(stdscr)
+        elif ch == curses.KEY_F(8):
+            filter_query = prompt_line(stdscr, "Фильтр (имя, unit, описание, статус)", filter_query)
+            rows = filter_rows(all_rows, filter_query)
+            selected = top = 0
+        elif ch == curses.KEY_F(9):
+            if can_manage:
+                action_new_bot(stdscr)
+                all_rows = collect_rows()
+                rows = filter_rows(all_rows, filter_query)
+                selected = min(selected, max(0, len(rows) - 1))
+            else:
+                message_box(stdscr, "Создание и изменение сервисов требует запуска через sudo.", "Только чтение")
+        elif ch == curses.KEY_F(10):
+            if can_manage:
+                action_adopt(stdscr)
+                all_rows = collect_rows()
+                rows = filter_rows(all_rows, filter_query)
+                selected = min(selected, max(0, len(rows) - 1))
+            else:
+                message_box(stdscr, "Усыновление сервисов требует запуска через sudo.", "Только чтение")
 
         elif ch in (curses.KEY_UP, ord("k")):
             selected = max(0, selected - 1)
@@ -1514,7 +1654,7 @@ def main(stdscr):
 
         elif rows:
             unit = rows[selected]["unit"]
-            if ch in (10, 13, ord(" ")):
+            if ch in (10, 13, ord(" "), curses.KEY_F(2)):
                 if can_manage:
                     action_toggle_active(stdscr, unit)
                     all_rows = collect_rows()
@@ -1522,7 +1662,7 @@ def main(stdscr):
                     selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Управление сервисами требует запуска через sudo.", "Только чтение")
-            elif ch in (ord("p"), ord("P")):
+            elif ch in (ord("p"), ord("P"), curses.KEY_F(3)):
                 if can_manage:
                     action_restart(stdscr, unit)
                     all_rows = collect_rows()
@@ -1530,7 +1670,7 @@ def main(stdscr):
                     selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Перезапуск сервисов требует запуска через sudo.", "Только чтение")
-            elif ch in (ord("e"), ord("E")):
+            elif ch in (ord("e"), ord("E"), curses.KEY_F(6)):
                 if can_manage:
                     action_toggle_enabled(stdscr, unit)
                     all_rows = collect_rows()
@@ -1538,7 +1678,7 @@ def main(stdscr):
                     selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Изменение автозапуска требует запуска через sudo.", "Только чтение")
-            elif ch in (ord("i"), ord("I")):
+            elif ch in (ord("i"), ord("I"), curses.KEY_F(7)):
                 if can_manage:
                     action_edit_description(stdscr, unit)
                     all_rows = collect_rows()
@@ -1546,11 +1686,11 @@ def main(stdscr):
                     selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Редактирование заметок требует запуска через sudo.", "Только чтение")
-            elif ch in (ord("d"), ord("D")):
+            elif ch in (ord("d"), ord("D"), curses.KEY_F(4)):
                 show_details(stdscr, unit)
-            elif ch in (ord("l"), ord("L")):
+            elif ch in (ord("l"), ord("L"), curses.KEY_F(5)):
                 show_logs(stdscr, unit)
-            elif ch in (curses.KEY_DC, ord("x"), ord("X")):
+            elif ch in (curses.KEY_DC, ord("x"), ord("X"), curses.KEY_F(11)):
                 if can_manage:
                     action_remove(stdscr, unit)
                     all_rows = collect_rows()
