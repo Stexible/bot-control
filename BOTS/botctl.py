@@ -19,6 +19,7 @@ import locale
 import tempfile
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1315,8 +1316,83 @@ def systemd_quote_arg(value):
     return '"' + value + '"'
 
 
+def detect_script_command(script):
+    """Определяет команду запуска скрипта по shebang или расширению.
+
+    Возвращает (исполняемый_файл, аргументы_интерпретатора) либо None,
+    если надёжно определить способ запуска не удалось.
+    """
+    script = os.path.abspath(script)
+    try:
+        with open(script, "r", encoding="utf-8", errors="replace") as f:
+            first_line = f.readline(4096).strip()
+    except OSError:
+        first_line = ""
+
+    if first_line.startswith("#!"):
+        try:
+            parts = shlex.split(first_line[2:].strip())
+        except ValueError:
+            parts = []
+        if parts:
+            interpreter, args = parts[0], parts[1:]
+            if os.path.basename(interpreter) == "env":
+                args = list(args)
+                if args and args[0] == "-S":
+                    args.pop(0)
+                while args and (args[0].startswith("-") or
+                                re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", args[0])):
+                    args.pop(0)
+                if not args:
+                    return None
+                interpreter, args = args[0], args[1:]
+            resolved = interpreter if os.path.isabs(interpreter) else shutil.which(interpreter)
+            if resolved and os.path.isfile(resolved) and os.access(resolved, os.X_OK):
+                return resolved, args
+            return None
+
+    extension = os.path.splitext(script)[1].casefold()
+    interpreters = {
+        ".py": "python3",
+        ".pyw": "python3",
+        ".js": "node",
+        ".mjs": "node",
+        ".cjs": "node",
+        ".sh": "bash",
+        ".bash": "bash",
+        ".php": "php",
+        ".pl": "perl",
+        ".rb": "ruby",
+    }
+    interpreter = interpreters.get(extension)
+    if interpreter:
+        resolved = shutil.which(interpreter)
+        if resolved:
+            return resolved, []
+
+    if os.path.isfile(script) and os.access(script, os.X_OK):
+        return script, []
+    return None
+
+
 def action_new_bot(stdscr):
-    name = prompt_line(stdscr, "Короткое имя бота (без bot- и .service)")
+    run_user = os.environ.get("SUDO_USER", "root")
+    try:
+        import pwd
+        home_dir = pwd.getpwnam(run_user).pw_dir
+    except (ImportError, KeyError):
+        home_dir = "/home"
+
+    # Основной сценарий — выбрать готовый файл, а не вводить его путь.
+    script = browse_path(stdscr, "Выберите скрипт / entrypoint", home_dir)
+    if not script:
+        return
+
+    base_name = os.path.basename(script)
+    suggested_name = re.sub(r"[^A-Za-z0-9_.@-]+", "-", os.path.splitext(base_name)[0]).strip("-._")
+    if not suggested_name or not suggested_name[0].isalnum():
+        suggested_name = "new-bot"
+    name = prompt_line(stdscr, "Короткое имя бота", suggested_name)
     if not name:
         return
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]*", name) or name.startswith(BOT_PREFIXES):
@@ -1329,27 +1405,35 @@ def action_new_bot(stdscr):
         message_box(stdscr, f"{unit} уже существует.", "Ошибка")
         return
 
-    desc = prompt_line(stdscr, "Краткое описание (Description=)")
-    run_user = os.environ.get("SUDO_USER", "root")
-    try:
-        import pwd
-        home_dir = pwd.getpwnam(run_user).pw_dir
-    except (ImportError, KeyError):
-        home_dir = "/home"
-    script = choose_path(
-        stdscr, "Выбор скрипта / entrypoint", "", home_dir, select_directory=False
-    )
-    if not script:
+    desc = prompt_line(stdscr, "Краткое описание", name.replace("-", " ").replace("_", " ").capitalize())
+    workdir = os.path.dirname(script) or "/"
+    workdir_choice = select_from_list(stdscr, "Рабочая директория", [
+        f"Использовать папку скрипта: {workdir}",
+        "Выбрать другую папку...",
+    ])
+    if workdir_choice is None:
         return
-    workdir = choose_path(
-        stdscr, "Выбор рабочей директории", os.path.dirname(script) or "/",
-        os.path.dirname(script) or "/", select_directory=True
-    )
+    if workdir_choice == 1:
+        selected_dir = browse_path(stdscr, "Выберите рабочую директорию", workdir, select_directory=True)
+        if selected_dir is None:
+            return
+        workdir = selected_dir
+
     user = prompt_line(stdscr, "Пользователь для запуска", run_user)
-    executable = choose_path(
-        stdscr, "Выбор исполняемого файла", "/usr/bin/python3",
-        "/usr/bin", select_directory=False
-    )
+    detected = detect_script_command(script)
+    if detected:
+        executable, interpreter_args = detected
+        command_preview = " ".join([executable, *interpreter_args, script])
+        if not confirm(stdscr, f"Запускать выбранный файл этой командой?\n{command_preview}", "Команда запуска"):
+            # Не заставляем пользователя искать бинарник вручную, но оставляем
+            # возможность исправить автоматически определённый интерпретатор.
+            executable = choose_path(stdscr, "Выбор исполняемого файла", executable,
+                                     os.path.dirname(executable) or "/usr/bin")
+            interpreter_args = []
+    else:
+        message_box(stdscr, "Не удалось определить интерпретатор по расширению или shebang. Выберите исполняемый файл вручную.", "Нужен интерпретатор")
+        executable = choose_path(stdscr, "Выбор исполняемого файла", "/usr/bin/python3", "/usr/bin")
+        interpreter_args = []
 
     if not desc or "\n" in desc or "\r" in desc:
         message_box(stdscr, "Описание не должно быть пустым или содержать переносы строк.", "Ошибка")
@@ -1360,13 +1444,17 @@ def action_new_bot(stdscr):
     if not os.path.isabs(workdir) or not os.path.isdir(workdir):
         message_box(stdscr, "Рабочая директория не найдена.", "Ошибка")
         return
-    if not os.path.isabs(executable) or not os.path.isfile(executable) or not os.access(executable, os.X_OK):
+    if not executable or not os.path.isabs(executable) or not os.path.isfile(executable) or not os.access(executable, os.X_OK):
         message_box(stdscr, "Исполняемый файл не найден или не имеет права на выполнение.", "Ошибка")
         return
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", user):
         message_box(stdscr, "Укажите корректное имя пользователя Linux.", "Ошибка")
         return
 
+    command_parts = [executable, *interpreter_args]
+    if executable != script:
+        command_parts.append(script)
+    exec_start = " ".join(systemd_quote_arg(part) for part in command_parts)
     unit_content = (
         "[Unit]\n"
         f"Description={desc}\n"
@@ -1375,7 +1463,7 @@ def action_new_bot(stdscr):
         "Type=simple\n"
         f"User={user}\n"
         f"WorkingDirectory={systemd_quote_arg(workdir)}\n"
-        f"ExecStart={systemd_quote_arg(executable)} {systemd_quote_arg(script)}\n"
+        f"ExecStart={exec_start}\n"
         "Restart=on-failure\n"
         "RestartSec=5\n\n"
         "[Install]\n"
@@ -1392,7 +1480,7 @@ def action_new_bot(stdscr):
             result = systemctl("daemon-reload")
             if result.returncode != 0:
                 raise RuntimeError("daemon-reload: " + result.stderr.strip())
-            write_note(unit, f"# {name}\n\nОписание: {desc}\nКоманда: {executable} {script}\nСоздан: {datetime.now():%Y-%m-%d}\n")
+            write_note(unit, f"# {name}\n\nОписание: {desc}\nКоманда: {exec_start}\nРабочая папка: {workdir}\nСоздан: {datetime.now():%Y-%m-%d}\n")
         except Exception:
             if os.path.exists(path):
                 os.remove(path)
@@ -1425,7 +1513,6 @@ def action_new_bot(stdscr):
             return
 
     message_box(stdscr, f"{unit} создан.", "Готово")
-
 
 def action_adopt(stdscr):
     all_units = [u for u in list_all_service_units() if not is_bot_unit(u)]

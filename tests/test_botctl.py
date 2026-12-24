@@ -103,6 +103,28 @@ class BotCtlHelpersTest(unittest.TestCase):
             self.assertEqual(botctl.recent_log_lines("bot-mail.service", 8),
                              ["Журнал недоступен: No journal files"])
 
+    def test_script_runner_is_detected_from_extension(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = pathlib.Path(tmp) / "worker.py"
+            script.write_text("print('ok')", encoding="utf-8")
+            with patch.object(botctl.shutil, "which", return_value="/usr/bin/python3"):
+                self.assertEqual(botctl.detect_script_command(str(script)),
+                                 ("/usr/bin/python3", []))
+
+    def test_script_runner_is_detected_from_env_shebang(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = pathlib.Path(tmp) / "worker"
+            script.write_text("#!/usr/bin/env -S node --trace-warnings\\n", encoding="utf-8")
+            with patch.object(botctl.shutil, "which", return_value="/usr/bin/node"):
+                self.assertEqual(botctl.detect_script_command(str(script)),
+                                 ("/usr/bin/node", ["--trace-warnings"]))
+
+    def test_unknown_non_executable_script_has_no_guessed_runner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = pathlib.Path(tmp) / "worker.data"
+            script.write_text("data", encoding="utf-8")
+            self.assertIsNone(botctl.detect_script_command(str(script)))
+
     def test_legacy_note_path_is_preserved(self):
         with patch.object(botctl, "NOTES_DIR", "/tmp/botctl-test-notes"):
             self.assertEqual(botctl.note_path("bot-mail.service"), "/tmp/botctl-test-notes/mail.md")
