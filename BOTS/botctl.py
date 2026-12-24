@@ -659,8 +659,8 @@ def action_new_bot(stdscr):
     name = prompt_line(stdscr, "Короткое имя бота (без bot- и .service)")
     if not name:
         return
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]*", name):
-        message_box(stdscr, "Допустимы латинские буквы, цифры, точка, _, @ и дефис.", "Некорректное имя")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]*", name) or name.startswith(BOT_PREFIXES):
+        message_box(stdscr, "Имя: латинские буквы, цифры, точка, _, @ и дефис; без префикса bot-.", "Некорректное имя")
         return
 
     unit = f"{PREFIX}{name}.service"
