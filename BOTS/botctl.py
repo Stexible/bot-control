@@ -14,7 +14,9 @@ botctl — псевдографический (curses) менеджер systemd-
 
 import curses
 import curses.textpad
+import json
 import locale
+import tempfile
 import os
 import re
 import shutil
@@ -30,6 +32,7 @@ BOT_PREFIXES = ("bot-", "bot_", "bot.")
 TARGET_NAME = "bots.target"
 UNIT_DIR = "/etc/systemd/system"
 NOTES_DIR = "/etc/mybots/notes"
+ALIASES_FILE = os.path.join(NOTES_DIR, "aliases.json")
 
 # ---------------------------------------------------------------------------
 # Низкоуровневые обёртки над systemctl / файловой системой
@@ -146,6 +149,65 @@ def first_note_line(unit):
     return get_description(unit) or ""
 
 
+def parse_aliases(value):
+    """Разбирает строку алиасов, убирает дубли и проверяет ввод."""
+    aliases = []
+    seen = set()
+    for item in value.split(","):
+        alias = item.strip()
+        if not alias:
+            continue
+        if len(alias) > 40 or re.search(r"[\\x00-\\x1f\\x7f,]", alias):
+            raise ValueError(f"Некорректный алиас: {alias!r}")
+        folded = alias.casefold()
+        if folded not in seen:
+            aliases.append(alias)
+            seen.add(folded)
+    return aliases
+
+
+def load_alias_map():
+    try:
+        with open(ALIASES_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError("Файл aliases.json должен содержать JSON-объект.")
+    return {
+        str(unit): [str(alias) for alias in aliases if isinstance(alias, str)]
+        for unit, aliases in data.items()
+        if isinstance(aliases, list)
+    }
+
+
+def read_aliases(unit):
+    return load_alias_map().get(unit, [])
+
+
+def write_aliases(unit, aliases):
+    """Атомарно сохраняет алиасы отдельно от systemd unit и заметок."""
+    ensure_notes_dir()
+    data = load_alias_map()
+    if aliases:
+        data[unit] = list(aliases)
+    else:
+        data.pop(unit, None)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=NOTES_DIR,
+            prefix=".aliases-", suffix=".tmp", delete=False
+        ) as f:
+            temp_path = f.name
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.write("\\n")
+        os.replace(temp_path, ALIASES_FILE)
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.unlink(temp_path)
+
+
 def collect_rows():
     rows = []
     for unit in list_bot_units():
@@ -155,6 +217,7 @@ def collect_rows():
             "active": get_active_state(unit),
             "enabled": get_enabled_state(unit),
             "desc": first_note_line(unit),
+            "aliases": read_aliases(unit),
         })
     return rows
 
@@ -326,6 +389,7 @@ def show_help(stdscr):
         ("F1–F12", "Действия через нижнюю панель"),
         ("Мышь", "Выбор службы и нажатие кнопок нижней панели"),
         ("E", "Включить или отключить автозапуск"),
+        ("F7", "Редактировать алиасы службы"),
         ("I", "Изменить заметку / описание"),
         ("X / Delete", "Удалить управляемую службу"),
         ("N", "Создать новую службу"),
@@ -1070,6 +1134,38 @@ def action_remove(stdscr, unit):
     message_box(stdscr, f"{unit} удалён.\nРезервная копия: {backup_path}", "Готово")
 
 
+def action_edit_aliases(stdscr, unit):
+    current = read_aliases(unit)
+    raw = prompt_line(
+        stdscr,
+        "Алиасы через запятую (пусто — удалить все)",
+        ", ".join(current),
+    )
+    try:
+        aliases = parse_aliases(raw)
+        alias_keys = {alias.casefold() for alias in aliases}
+        alias_map = load_alias_map()
+        conflicts = [
+            (other_unit, alias)
+            for other_unit, values in alias_map.items()
+            if other_unit != unit
+            for alias in values
+            if alias.casefold() in alias_keys
+        ]
+        if conflicts:
+            details = "\\n".join(f"{alias} — {other_unit}" for other_unit, alias in conflicts)
+            raise ValueError("Эти алиасы уже назначены другим службам:\\n" + details)
+        write_aliases(unit, aliases)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        message_box(stdscr, str(exc), "Не удалось сохранить алиасы")
+        return
+    message_box(
+        stdscr,
+        "Алиасы сохранены." if aliases else "Алиасы удалены.",
+        "Готово",
+    )
+
+
 def action_edit_description(stdscr, unit):
     current = read_note(unit)
     if not current:
@@ -1385,7 +1481,7 @@ def filter_rows(rows, query):
     if not query:
         return rows
     return [r for r in rows if query in " ".join(
-        str(r.get(k, "")) for k in ("name", "unit", "desc", "active", "enabled")
+        str(r.get(k, "")) for k in ("name", "unit", "desc", "active", "enabled", "aliases")
     ).casefold()]
 
 
@@ -1487,6 +1583,7 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
                 ("UNIT", current["unit"]),
                 ("СОСТОЯНИЕ", state.upper()),
                 ("АВТОЗАПУСК", current["enabled"]),
+                ("АЛИАСЫ", ", ".join(current.get("aliases", [])) or "Не заданы"),
                 ("ОПИСАНИЕ", current["desc"] or "Нет описания"),
             ]
             y = 7
@@ -1516,7 +1613,7 @@ def draw_table(stdscr, rows, selected, top, filter_query=""):
     buttons = [
         ("F1", "Помощь"), ("F2", "Старт/Стоп"), ("F3", "Рестарт"),
         ("F4", "Детали"), ("F5", "Журнал"), ("F6", "Автозапуск"),
-        ("F7", "Заметка"), ("F8", "Поиск"), ("F9", "Новый"),
+        ("F7", "Алиасы"), ("F8", "Поиск"), ("F9", "Новый"),
         ("F10", "Усыновить"), ("F11", "Удалить"), ("F12", "Выход"),
     ]
     cell_w = max(1, (max_x - 4) // 6)
@@ -1678,7 +1775,7 @@ def main(stdscr):
                     selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Изменение автозапуска требует запуска через sudo.", "Только чтение")
-            elif ch in (ord("i"), ord("I"), curses.KEY_F(7)):
+            elif ch in (ord("i"), ord("I")):
                 if can_manage:
                     action_edit_description(stdscr, unit)
                     all_rows = collect_rows()
@@ -1686,6 +1783,14 @@ def main(stdscr):
                     selected = min(selected, max(0, len(rows) - 1))
                 else:
                     message_box(stdscr, "Редактирование заметок требует запуска через sudo.", "Только чтение")
+            elif ch == curses.KEY_F(7):
+                if can_manage:
+                    action_edit_aliases(stdscr, unit)
+                    all_rows = collect_rows()
+                    rows = filter_rows(all_rows, filter_query)
+                    selected = min(selected, max(0, len(rows) - 1))
+                else:
+                    message_box(stdscr, "Изменение алиасов требует запуска через sudo.", "Только чтение")
             elif ch in (ord("d"), ord("D"), curses.KEY_F(4)):
                 show_details(stdscr, unit)
             elif ch in (ord("l"), ord("L"), curses.KEY_F(5)):
