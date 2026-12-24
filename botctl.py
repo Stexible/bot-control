@@ -284,7 +284,7 @@ def draw_function_bar(stdscr):
 
 def refresh_modal(win, stdscr):
     """Обновляет модальное окно, затем возвращает нижнюю панель поверх него."""
-        win.refresh()
+    win.refresh()
     if stdscr is not None:
         draw_function_bar(stdscr)
 
