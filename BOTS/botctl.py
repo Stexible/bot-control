@@ -650,7 +650,7 @@ def action_edit_description(stdscr, unit):
 
 def systemd_quote_arg(value):
     """Экранирует один аргумент systemd ExecStart; shell здесь не используется."""
-    value = str(value).replace("%", "%%").replace("$", "$")
+    value = str(value).replace("%", "%%").replace(chr(36), chr(36) * 2)
     value = value.replace("\\", "\\\\").replace('"', '\\"')
     return '"' + value + '"'
 
